@@ -1,0 +1,9 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="colorPrimary">#3B5B78</color>
+    <color name="colorPrimaryDark">#E7E5DE</color>
+    <color name="colorAccent">#C26D4F</color>
+    <color name="chassisLight">#E7E5DE</color>
+    <color name="chassisDark">#121315</color>
+    <color name="boardPaper">#F4F3EF</color>
+</resources>

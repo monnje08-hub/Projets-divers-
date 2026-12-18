@@ -1,0 +1,551 @@
+import {
+  COLOR_PRESETS,
+  DEFAULT_CUSTOM_COLORS,
+  type BallPaletteEntry,
+  type CustomColorsTuple,
+} from '../constants/palette';
+import { getRetroBallSprite } from '../constants/retroSprites';
+import type { BoardLayout, ColorCount, ColorId } from '../engine/gameEngine';
+import type { GameSettings } from '../engine/storage';
+import { BallGlyph } from './BallGlyph';
+
+interface OptionsModalProps {
+  settings: GameSettings;
+  palette: readonly BallPaletteEntry[];
+  activeBoardColorCount: ColorCount;
+  activeBoardLayout: BoardLayout;
+  desiredBoardLayout: BoardLayout;
+  gameInProgress: boolean;
+  onUpdateSettings: (patch: Partial<GameSettings>) => void;
+  onApplyPendingBoardNow: () => void;
+  onClose: () => void;
+}
+
+function arraysMatchColors(a: readonly string[], b: readonly string[]): boolean {
+  return a.every((c, idx) => c.toUpperCase() === b[idx].toUpperCase());
+}
+
+export function OptionsModal({
+  settings,
+  palette,
+  activeBoardColorCount,
+  activeBoardLayout,
+  desiredBoardLayout,
+  gameInProgress,
+  onUpdateSettings,
+  onApplyPendingBoardNow,
+  onClose,
+}: OptionsModalProps) {
+  const isRetro = settings.theme === 'retro';
+  const showCustomColorControls =
+    !isRetro || settings.retroColorMode === 'custom';
+
+  const colorCountPending =
+    gameInProgress && settings.colorCount !== activeBoardColorCount;
+  const layoutPending =
+    gameInProgress && desiredBoardLayout !== activeBoardLayout;
+  const hasPendingBoardChange = colorCountPending || layoutPending;
+
+  const isDefaultColors = arraysMatchColors(
+    settings.customColors,
+    DEFAULT_CUSTOM_COLORS,
+  );
+
+  const handleSingleColorChange = (slot: ColorId, newHex: string) => {
+    const next = [...settings.customColors] as CustomColorsTuple;
+    next[slot] = newHex.toUpperCase();
+    onUpdateSettings({ customColors: next });
+  };
+
+  return (
+    <div
+      className="modal-backdrop"
+      role="dialog"
+      aria-modal="true"
+      aria-labelledby="options-modal-title"
+      onClick={onClose}
+    >
+      <div className="modal-dialog" onClick={(e) => e.stopPropagation()}>
+        <div className="modal-header">
+          <h2 id="options-modal-title" className="modal-title">
+            Options
+          </h2>
+          <button
+            type="button"
+            className="modal-close-btn"
+            onClick={onClose}
+            aria-label="Fermer"
+          >
+            <svg
+              width="18"
+              height="18"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
+              <line x1="6" y1="6" x2="18" y2="18" />
+              <line x1="18" y1="6" x2="6" y2="18" />
+            </svg>
+          </button>
+        </div>
+
+        <div className="modal-body">
+          {/* 1. Style / Thème */}
+          <div className="option-row">
+            <div className="option-info">
+              <span className="option-label">Style visuel</span>
+              <span className="option-hint">
+                Moderne mat ou LCD Psion Revo (3 teintes)
+              </span>
+            </div>
+            <div className="segmented-control" role="radiogroup" aria-label="Style visuel">
+              <button
+                id="opt-theme-light"
+                type="button"
+                role="radio"
+                aria-checked={settings.theme === 'light'}
+                className={`segmented-btn ${settings.theme === 'light' ? 'is-active' : ''}`}
+                onClick={() =>
+                  onUpdateSettings(
+                    settings.theme === 'retro' && settings.colorCount === 3
+                      ? { theme: 'light', colorCount: 4 }
+                      : { theme: 'light' },
+                  )
+                }
+              >
+                Clair
+              </button>
+              <button
+                id="opt-theme-dark"
+                type="button"
+                role="radio"
+                aria-checked={settings.theme === 'dark'}
+                className={`segmented-btn ${settings.theme === 'dark' ? 'is-active' : ''}`}
+                onClick={() =>
+                  onUpdateSettings(
+                    settings.theme === 'retro' && settings.colorCount === 3
+                      ? { theme: 'dark', colorCount: 4 }
+                      : { theme: 'dark' },
+                  )
+                }
+              >
+                Sombre
+              </button>
+              <button
+                id="opt-theme-retro"
+                type="button"
+                role="radio"
+                aria-checked={settings.theme === 'retro'}
+                className={`segmented-btn ${settings.theme === 'retro' ? 'is-active' : ''}`}
+                onClick={() =>
+                  onUpdateSettings({
+                    theme: 'retro',
+                    colorCount: 3,
+                    retroColorMode: 'grayscale',
+                  })
+                }
+              >
+                Rétro Psion
+              </button>
+            </div>
+          </div>
+
+          {/* 2. Orientation & format de grille */}
+          <div className="option-row">
+            <div className="option-info">
+              <span className="option-label">Orientation &amp; grille</span>
+              <span className="option-hint">
+                20×10 paysage (Psion) ou 10×20 vertical
+              </span>
+            </div>
+            <div
+              className="segmented-control"
+              role="radiogroup"
+              aria-label="Orientation et format de grille"
+            >
+              <button
+                id="opt-orient-landscape"
+                type="button"
+                role="radio"
+                aria-checked={settings.orientationMode === 'landscape'}
+                className={`segmented-btn ${settings.orientationMode === 'landscape' ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ orientationMode: 'landscape' })}
+              >
+                20×10
+              </button>
+              <button
+                id="opt-orient-portrait"
+                type="button"
+                role="radio"
+                aria-checked={settings.orientationMode === 'portrait'}
+                className={`segmented-btn ${settings.orientationMode === 'portrait' ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ orientationMode: 'portrait' })}
+              >
+                10×20
+              </button>
+              <button
+                id="opt-orient-auto"
+                type="button"
+                role="radio"
+                aria-checked={settings.orientationMode === 'auto'}
+                className={`segmented-btn ${settings.orientationMode === 'auto' ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ orientationMode: 'auto' })}
+              >
+                Auto
+              </button>
+            </div>
+          </div>
+
+          {/* 3. Nombre de couleurs */}
+          <div className="option-row">
+            <div className="option-info">
+              <span className="option-label">Nombre de couleurs</span>
+              <span className="option-hint">4 billes par défaut (Psion)</span>
+            </div>
+            <div className="segmented-control" role="radiogroup" aria-label="Nombre de couleurs">
+              {([3, 4, 5] as const).map((count) => (
+                <button
+                  key={count}
+                  type="button"
+                  role="radio"
+                  aria-checked={settings.colorCount === count}
+                  className={`segmented-btn ${settings.colorCount === count ? 'is-active' : ''}`}
+                  onClick={() => onUpdateSettings({ colorCount: count })}
+                >
+                  {count}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          {/* Pending board regeneration notice if a game is currently in progress */}
+          {hasPendingBoardChange && (
+            <div className="apply-banner">
+              <span>
+                Appliqué à la prochaine partie ({settings.colorCount}c ·{' '}
+                {desiredBoardLayout === 'portrait' ? '10×20' : '20×10'}).
+              </span>
+              <button
+                id="btn-apply-board-now"
+                type="button"
+                className="apply-banner-btn"
+                onClick={() => {
+                  onApplyPendingBoardNow();
+                  onClose();
+                }}
+              >
+                Nouvelle grille
+              </button>
+            </div>
+          )}
+
+          {/* 4. Palette & sélecteur de couleurs personnalisées */}
+          <div className="palette-card">
+            {isRetro && (
+              <div className="palette-card-header">
+                <span className="option-label" style={{ fontSize: 12 }}>
+                  Teinte écran LCD
+                </span>
+                <div
+                  className="segmented-control"
+                  role="radiogroup"
+                  aria-label="Teinte écran LCD"
+                >
+                  <button
+                    id="opt-lcd-neutral"
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.retroLcdTint === 'neutral'}
+                    className={`segmented-btn ${settings.retroLcdTint === 'neutral' ? 'is-active' : ''}`}
+                    onClick={() =>
+                      onUpdateSettings({ retroLcdTint: 'neutral' })
+                    }
+                  >
+                    Gris classique
+                  </button>
+                  <button
+                    id="opt-lcd-sage"
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.retroLcdTint === 'sage'}
+                    className={`segmented-btn ${settings.retroLcdTint === 'sage' ? 'is-active' : ''}`}
+                    onClick={() => onUpdateSettings({ retroLcdTint: 'sage' })}
+                  >
+                    Vert sauge LCD
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <div className="palette-card-header">
+              <span className="option-label" style={{ fontSize: 12 }}>
+                {isRetro ? 'Rendu des billes rétro' : 'Couleurs personnalisées'}
+              </span>
+
+              {isRetro ? (
+                <div className="segmented-control" role="radiogroup" aria-label="Rendu des billes rétro">
+                  <button
+                    id="opt-retro-gray"
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.retroColorMode === 'grayscale'}
+                    className={`segmented-btn ${settings.retroColorMode === 'grayscale' ? 'is-active' : ''}`}
+                    onClick={() =>
+                      onUpdateSettings({ retroColorMode: 'grayscale' })
+                    }
+                  >
+                    Gris Psion
+                  </button>
+                  <button
+                    id="opt-retro-custom"
+                    type="button"
+                    role="radio"
+                    aria-checked={settings.retroColorMode === 'custom'}
+                    className={`segmented-btn ${settings.retroColorMode === 'custom' ? 'is-active' : ''}`}
+                    onClick={() =>
+                      onUpdateSettings({ retroColorMode: 'custom' })
+                    }
+                  >
+                    Couleurs perso
+                  </button>
+                </div>
+              ) : (
+                !isDefaultColors && (
+                  <button
+                    id="btn-reset-colors"
+                    type="button"
+                    className="apply-banner-btn"
+                    onClick={() =>
+                      onUpdateSettings({
+                        customColors: [...DEFAULT_CUSTOM_COLORS],
+                      })
+                    }
+                  >
+                    Réinitialiser
+                  </button>
+                )
+              )}
+            </div>
+
+            {showCustomColorControls ? (
+              <>
+                <div className="preset-chips" aria-label="Palettes prédéfinies">
+                  {COLOR_PRESETS.map((preset) => {
+                    const active = arraysMatchColors(
+                      settings.customColors,
+                      preset.colors,
+                    );
+                    return (
+                      <button
+                        key={preset.id}
+                        type="button"
+                        className={`preset-chip ${active ? 'is-active' : ''}`}
+                        onClick={() =>
+                          onUpdateSettings({
+                            customColors: [...preset.colors],
+                          })
+                        }
+                      >
+                        {preset.label}
+                      </button>
+                    );
+                  })}
+                  {isRetro && !isDefaultColors && (
+                    <button
+                      type="button"
+                      className="preset-chip"
+                      onClick={() =>
+                        onUpdateSettings({
+                          customColors: [...DEFAULT_CUSTOM_COLORS],
+                        })
+                      }
+                    >
+                      Réinit.
+                    </button>
+                  )}
+                </div>
+
+                <div className="color-pickers-row">
+                  {palette.slice(0, settings.colorCount).map((entry) => (
+                    <label
+                      key={entry.id}
+                      className="color-swatch-picker"
+                      title={`Choisir la couleur de ${entry.name}`}
+                    >
+                      <input
+                        id={`color-picker-${entry.id}`}
+                        type="color"
+                        value={entry.hex}
+                        onChange={(e) =>
+                          handleSingleColorChange(entry.id, e.target.value)
+                        }
+                        aria-label={`Couleur ${entry.name}`}
+                      />
+                      <span
+                        className="color-swatch-ball"
+                        style={
+                          isRetro
+                            ? undefined
+                            : { backgroundColor: entry.hex }
+                        }
+                      >
+                        {isRetro ? (
+                          <img
+                            className="retro-ball-sprite"
+                            src={getRetroBallSprite(
+                              entry.id,
+                              false,
+                              'custom',
+                              entry.hex,
+                              settings.retroLcdTint,
+                            )}
+                            alt=""
+                          />
+                        ) : (
+                          settings.showPatterns && <BallGlyph color={entry.id} />
+                        )}
+                      </span>
+                      <span className="color-swatch-hex">{entry.hex}</span>
+                    </label>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="color-pickers-row">
+                <span className="option-hint">
+                  Nuances de gris LCD Psion Revo (24×24 px)
+                </span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  {palette.slice(0, settings.colorCount).map((entry) => (
+                    <span
+                      key={entry.id}
+                      className="color-swatch-ball"
+                      style={{ boxShadow: 'none' }}
+                    >
+                      <img
+                        className="retro-ball-sprite"
+                        src={getRetroBallSprite(
+                          entry.id,
+                          false,
+                          'grayscale',
+                          entry.hex,
+                          settings.retroLcdTint,
+                        )}
+                        alt=""
+                      />
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+
+          {/* 5. Mode de validation */}
+          <div className="option-row">
+            <div className="option-info">
+              <span className="option-label">Validation</span>
+              <span className="option-hint">
+                Sélection puis confirmation (Psion) ou immédiat
+              </span>
+            </div>
+            <div className="segmented-control" role="radiogroup" aria-label="Mode de validation">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={settings.tapMode === 'two-tap'}
+                className={`segmented-btn ${settings.tapMode === 'two-tap' ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ tapMode: 'two-tap' })}
+              >
+                2 taps (Psion)
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={settings.tapMode === 'one-tap'}
+                className={`segmented-btn ${settings.tapMode === 'one-tap' ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ tapMode: 'one-tap' })}
+              >
+                1 tap
+              </button>
+            </div>
+          </div>
+
+          {/* 6. Repères géométriques */}
+          <div className="option-row">
+            <div className="option-info">
+              <span className="option-label">Repères géométriques</span>
+              <span className="option-hint">
+                Symboles discrets au centre des billes
+              </span>
+            </div>
+            <div className="segmented-control" role="radiogroup" aria-label="Repères géométriques">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!settings.showPatterns}
+                className={`segmented-btn ${!settings.showPatterns ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ showPatterns: false })}
+              >
+                Désactivé
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={settings.showPatterns}
+                className={`segmented-btn ${settings.showPatterns ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ showPatterns: true })}
+              >
+                Activé
+              </button>
+            </div>
+          </div>
+
+          {/* 7. Retour sonore */}
+          <div className="option-row">
+            <div className="option-info">
+              <span className="option-label">Retour sonore</span>
+              <span className="option-hint">
+                {isRetro
+                  ? 'Bip piézo Psion EPOC32 synthétisé'
+                  : 'Clic mécanique synthétisé'}
+              </span>
+            </div>
+            <div className="segmented-control" role="radiogroup" aria-label="Retour sonore">
+              <button
+                type="button"
+                role="radio"
+                aria-checked={settings.soundEnabled}
+                className={`segmented-btn ${settings.soundEnabled ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ soundEnabled: true })}
+              >
+                Activé
+              </button>
+              <button
+                type="button"
+                role="radio"
+                aria-checked={!settings.soundEnabled}
+                className={`segmented-btn ${!settings.soundEnabled ? 'is-active' : ''}`}
+                onClick={() => onUpdateSettings({ soundEnabled: false })}
+              >
+                Muet
+              </button>
+            </div>
+          </div>
+        </div>
+
+        <div className="modal-footer">
+          <button
+            type="button"
+            className="tactile-btn"
+            style={{ width: 'auto', minWidth: 94, minHeight: 34 }}
+            onClick={onClose}
+          >
+            Fermer
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
