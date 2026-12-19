@@ -41,11 +41,24 @@ export const DEFAULT_CUSTOM_COLORS: CustomColorsTuple = [
   '#7A5470', // Prune sourd (mode 5 couleurs)
 ];
 
+export const CYBERPUNK_COLORS: CustomColorsTuple = [
+  '#00E8FF', // Cyan laser néon
+  '#FF2A85', // Magenta cyberpunk
+  '#00FF9D', // Bio-plasma émeraude
+  '#FFB800', // Ambre solaire électrique
+  '#A855F7', // Ultra-violet plasma
+];
+
 export const COLOR_PRESETS: readonly ColorPreset[] = [
   {
     id: 'rams',
     label: 'Dieter Rams',
     colors: ['#3B5B78', '#C26D4F', '#4E7A65', '#C99E48', '#7A5470'],
+  },
+  {
+    id: 'cyberpunk',
+    label: 'Cyberpunk',
+    colors: [...CYBERPUNK_COLORS],
   },
   {
     id: 'nordic',

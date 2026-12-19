@@ -1,13 +1,15 @@
 /**
- * Minimalist & futuristic synthesized audio using the Web Audio API.
+ * Minimalist & Cyberpunk synthesized audio using the Web Audio API.
  * - Modern themes (Clair / Sombre): soft damped mechanical key clicks.
  * - Retro Psion mode: authentic 1999 EPOC32 piezoelectric speaker micro-beeps.
- * - Futuriste mode: crystalline glass chimes & ascending pentatonic combo chords.
+ * - Futuriste 3D mode: plasma explosion booms, electric lightning arcs, and
+ *   unbounded ascending pentatonic synth chords for chain combos.
  */
 
 export type SoundStyle = 'modern' | 'retro' | 'futuristic';
 
 let audioCtx: AudioContext | null = null;
+let noiseBuffer: AudioBuffer | null = null;
 
 function getAudioContext(): AudioContext | null {
   if (typeof window === 'undefined') return null;
@@ -29,6 +31,20 @@ function getAudioContext(): AudioContext | null {
     });
   }
   return audioCtx;
+}
+
+function getNoiseBuffer(ctx: AudioContext): AudioBuffer {
+  if (noiseBuffer && noiseBuffer.sampleRate === ctx.sampleRate) {
+    return noiseBuffer;
+  }
+  const length = Math.floor(ctx.sampleRate * 0.35);
+  const buffer = ctx.createBuffer(1, length, ctx.sampleRate);
+  const channel = buffer.getChannelData(0);
+  for (let i = 0; i < length; i++) {
+    channel[i] = Math.random() * 2 - 1;
+  }
+  noiseBuffer = buffer;
+  return buffer;
 }
 
 function playTone(
@@ -64,16 +80,56 @@ function playTone(
   osc.stop(now + durationSec + 0.015);
 }
 
-// Pentatonic C-major scale (Hz) for lush ascending futuristic combos
+function playFilteredBurst(
+  ctx: AudioContext,
+  filterType: BiquadFilterType,
+  freqStart: number,
+  freqEnd: number,
+  durationSec: number,
+  gainPeak: number,
+  delaySec = 0,
+): void {
+  const now = ctx.currentTime + delaySec;
+  const src = ctx.createBufferSource();
+  src.buffer = getNoiseBuffer(ctx);
+
+  const filter = ctx.createBiquadFilter();
+  filter.type = filterType;
+  filter.Q.setValueAtTime(1.6, now);
+  filter.frequency.setValueAtTime(freqStart, now);
+  filter.frequency.exponentialRampToValueAtTime(
+    Math.max(60, freqEnd),
+    now + durationSec,
+  );
+
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0.0001, now);
+  gain.gain.linearRampToValueAtTime(gainPeak, now + 0.006);
+  gain.gain.exponentialRampToValueAtTime(0.0001, now + durationSec);
+
+  src.connect(filter);
+  filter.connect(gain);
+  gain.connect(ctx.destination);
+
+  src.start(now);
+  src.stop(now + durationSec + 0.02);
+}
+
+// Two-octave pentatonic scale for soaring unbounded futuristic combos
 const PENTATONIC = [
-  523.25, // C5
-  587.33, // D5
-  659.25, // E5
-  783.99, // G5
-  880.0,  // A5
-  1046.5, // C6
+  440.0,   // A4
+  493.88,  // B4
+  523.25,  // C5
+  587.33,  // D5
+  659.25,  // E5
+  783.99,  // G5
+  880.0,   // A5
+  987.77,  // B5
+  1046.5,  // C6
   1174.66, // D6
   1318.51, // E6
+  1567.98, // G6
+  1760.0,  // A6
 ];
 
 export function playSelectSound(
@@ -89,8 +145,8 @@ export function playSelectSound(
       return;
     }
     if (style === 'futuristic') {
-      playTone(ctx, 740, 1110, 0.045, 0.055, 'sine');
-      playTone(ctx, 1480, 1480, 0.06, 0.022, 'triangle', 0.008);
+      playTone(ctx, 760, 1240, 0.045, 0.055, 'sine');
+      playTone(ctx, 1520, 1860, 0.06, 0.024, 'triangle', 0.008);
       return;
     }
     playTone(ctx, 1150, 520, 0.026, 0.07, 'triangle');
@@ -105,6 +161,7 @@ export function playRemoveSound(
   groupSize: number,
   style: SoundStyle = 'modern',
   comboStreak = 1,
+  isChainStep = false,
 ): void {
   if (!enabled) return;
   const ctx = getAudioContext();
@@ -122,19 +179,40 @@ export function playRemoveSound(
     if (style === 'futuristic') {
       const noteIdx = Math.min(
         PENTATONIC.length - 1,
-        Math.max(0, comboStreak - 1 + Math.floor((groupSize - 2) / 3)),
+        Math.max(0, comboStreak - 1 + Math.floor((groupSize - 2) / 4)),
       );
       const root = PENTATONIC[noteIdx];
-      // Warm tactile sub-bass impact
-      playTone(ctx, 130 + comboStreak * 12, 54, 0.14, 0.095, 'sine');
-      // Crisp crystalline harmonic pop
-      playTone(ctx, root, root * 1.02, 0.18, 0.06, 'sine', 0.004);
-      // Sparkle fifth overtone
-      playTone(ctx, root * 1.5, root * 1.5, 0.22, 0.038, 'triangle', 0.028);
+      const heavyBlast = groupSize >= 6 || isChainStep || comboStreak >= 4;
+
+      // Deep cyberpunk sub-bass impact boom
+      playTone(
+        ctx,
+        heavyBlast ? 155 : 120,
+        38,
+        heavyBlast ? 0.24 : 0.14,
+        heavyBlast ? 0.13 : 0.09,
+        'sine',
+      );
+
+      // Filtered plasma explosion burst for big blasts & chain reactions
+      if (heavyBlast) {
+        playFilteredBurst(ctx, 'lowpass', 1900, 180, 0.22, 0.09);
+        playFilteredBurst(ctx, 'bandpass', 3600, 950, 0.14, 0.045, 0.01);
+      } else {
+        playFilteredBurst(ctx, 'bandpass', 2400, 650, 0.07, 0.03);
+      }
+
+      // Crystalline neon synth chord climbing with combo streak
+      playTone(ctx, root, root * 1.03, 0.19, 0.062, 'sine', 0.005);
+      playTone(ctx, root * 1.5, root * 1.5, 0.24, 0.038, 'triangle', 0.025);
+
       if (groupSize >= 6 || comboStreak >= 3) {
-        // Ascending shimmer chord on big clears & high combos
-        playTone(ctx, root * 2, root * 2.02, 0.26, 0.034, 'sine', 0.052);
-        playTone(ctx, root * 1.25, root * 1.25, 0.24, 0.032, 'sine', 0.072);
+        playTone(ctx, root * 2, root * 2.02, 0.28, 0.035, 'sawtooth', 0.042);
+        playTone(ctx, root * 1.25, root * 1.25, 0.26, 0.034, 'sine', 0.062);
+      }
+      if (comboStreak >= 6 || groupSize >= 10) {
+        // Hyper-overdrive neon shimmer tail
+        playTone(ctx, root * 3, root * 2.5, 0.3, 0.024, 'sine', 0.085);
       }
       return;
     }
@@ -148,6 +226,22 @@ export function playRemoveSound(
     }
   } catch {
     // Ignore audio errors
+  }
+}
+
+/**
+ * High-voltage plasma arc crackle fired right before a chain reaction detonation.
+ */
+export function playChainArcSound(enabled: boolean, chainDepth: number): void {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    const base = 920 + Math.min(chainDepth, 8) * 180;
+    playTone(ctx, base * 0.7, base * 1.85, 0.11, 0.05, 'sawtooth');
+    playFilteredBurst(ctx, 'highpass', 2800, 1200, 0.09, 0.04);
+  } catch {
+    // Ignore
   }
 }
 
@@ -257,11 +351,22 @@ export function playGameOverSound(
 
     if (style === 'futuristic') {
       const notes = clearedBoard
-        ? [523.25, 659.25, 783.99, 1046.5, 1318.51]
+        ? [523.25, 659.25, 783.99, 1046.5, 1318.51, 1567.98]
         : [523.25, 440, 392, 329.63];
+      if (clearedBoard) {
+        playFilteredBurst(ctx, 'lowpass', 2400, 200, 0.3, 0.09);
+      }
       notes.forEach((freq, i) => {
-        playTone(ctx, freq, freq * 1.01, 0.28, 0.055, 'sine', i * 0.075);
-        playTone(ctx, freq * 1.5, freq * 1.5, 0.24, 0.022, 'triangle', i * 0.075 + 0.02);
+        playTone(ctx, freq, freq * 1.01, 0.3, 0.055, 'sine', i * 0.075);
+        playTone(
+          ctx,
+          freq * 1.5,
+          freq * 1.5,
+          0.26,
+          0.025,
+          'triangle',
+          i * 0.075 + 0.02,
+        );
       });
       return;
     }

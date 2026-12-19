@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import {
   COLOR_PRESETS,
+  CYBERPUNK_COLORS,
   DEFAULT_CUSTOM_COLORS,
   type BallPaletteEntry,
   type CustomColorsTuple,
@@ -71,11 +72,37 @@ export function OptionsModal({
     settings.customColors,
     DEFAULT_CUSTOM_COLORS,
   );
+  const isCyberpunkColors = arraysMatchColors(
+    settings.customColors,
+    CYBERPUNK_COLORS,
+  );
 
   const handleSingleColorChange = (slot: ColorId, newHex: string) => {
     const next = [...settings.customColors] as CustomColorsTuple;
     next[slot] = newHex.toUpperCase();
     onUpdateSettings({ customColors: next });
+  };
+
+  const handleSelectModernTheme = (targetTheme: 'light' | 'dark') => {
+    const patch: Partial<GameSettings> = { theme: targetTheme };
+    if (settings.theme === 'retro' && settings.colorCount === 3) {
+      patch.colorCount = 4;
+    }
+    if (settings.theme === 'futuristic' && isCyberpunkColors) {
+      patch.customColors = [...DEFAULT_CUSTOM_COLORS];
+    }
+    onUpdateSettings(patch);
+  };
+
+  const handleSelectFuturisticTheme = () => {
+    const patch: Partial<GameSettings> = { theme: 'futuristic' };
+    if (settings.theme === 'retro' && settings.colorCount === 3) {
+      patch.colorCount = 4;
+    }
+    if (isDefaultColors) {
+      patch.customColors = [...CYBERPUNK_COLORS];
+    }
+    onUpdateSettings(patch);
   };
 
   return (
@@ -118,7 +145,7 @@ export function OptionsModal({
             <div className="option-info">
               <span className="option-label">Style visuel</span>
               <span className="option-hint">
-                Mat, Rétro Psion (3 teintes) ou Futuriste 3D (combos)
+                Mat, Rétro Psion (3 teintes) ou Futuriste 3D (néon &amp; chaînes)
               </span>
             </div>
             <div
@@ -132,13 +159,7 @@ export function OptionsModal({
                 role="radio"
                 aria-checked={settings.theme === 'light'}
                 className={`segmented-btn ${settings.theme === 'light' ? 'is-active' : ''}`}
-                onClick={() =>
-                  onUpdateSettings(
-                    settings.theme === 'retro' && settings.colorCount === 3
-                      ? { theme: 'light', colorCount: 4 }
-                      : { theme: 'light' },
-                  )
-                }
+                onClick={() => handleSelectModernTheme('light')}
               >
                 Clair
               </button>
@@ -148,13 +169,7 @@ export function OptionsModal({
                 role="radio"
                 aria-checked={settings.theme === 'dark'}
                 className={`segmented-btn ${settings.theme === 'dark' ? 'is-active' : ''}`}
-                onClick={() =>
-                  onUpdateSettings(
-                    settings.theme === 'retro' && settings.colorCount === 3
-                      ? { theme: 'dark', colorCount: 4 }
-                      : { theme: 'dark' },
-                  )
-                }
+                onClick={() => handleSelectModernTheme('dark')}
               >
                 Sombre
               </button>
@@ -180,13 +195,7 @@ export function OptionsModal({
                 role="radio"
                 aria-checked={settings.theme === 'futuristic'}
                 className={`segmented-btn ${settings.theme === 'futuristic' ? 'is-active' : ''}`}
-                onClick={() =>
-                  onUpdateSettings(
-                    settings.theme === 'retro' && settings.colorCount === 3
-                      ? { theme: 'futuristic', colorCount: 4 }
-                      : { theme: 'futuristic' },
-                  )
-                }
+                onClick={handleSelectFuturisticTheme}
               >
                 Futuriste 3D
               </button>

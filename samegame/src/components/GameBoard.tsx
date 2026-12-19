@@ -27,6 +27,8 @@ export interface FxParticle {
   readonly dy: number; // pixel burst offset Y
   readonly color: string;
   readonly size: number; // px
+  readonly kind: 'orb' | 'spark';
+  readonly angleDeg: number;
 }
 
 export interface FxShockwave {
@@ -35,6 +37,24 @@ export interface FxShockwave {
   readonly row: number; // float centroid
   readonly color: string;
   readonly size: number; // scale multiplier
+  readonly mega?: boolean;
+}
+
+export interface FxFlash {
+  readonly id: number;
+  readonly col: number;
+  readonly row: number;
+  readonly color: string;
+  readonly size: number;
+}
+
+export interface FxLightningArc {
+  readonly id: number;
+  readonly fromCol: number;
+  readonly fromRow: number;
+  readonly toCol: number;
+  readonly toRow: number;
+  readonly color: string;
 }
 
 export interface FloatingPopup {
@@ -44,6 +64,7 @@ export interface FloatingPopup {
   readonly pointsText: string;
   readonly label?: string;
   readonly color: string;
+  readonly isChain?: boolean;
 }
 
 interface GameBoardProps {
@@ -60,9 +81,13 @@ interface GameBoardProps {
   ghostBursts: GhostBurst[];
   particles: FxParticle[];
   shockwaves: FxShockwave[];
+  flashes: FxFlash[];
+  lightningArcs: FxLightningArc[];
   popups: FloatingPopup[];
+  screenFlash: { id: number; color: string } | null;
   ambientColor: string | null;
-  impactKey: number;
+  comboStreak: number;
+  impactEvent: { id: number; level: 1 | 2 | 3 } | null;
   onCellTap: (row: number, col: number) => void;
   children?: React.ReactNode;
 }
@@ -72,6 +97,47 @@ interface PositionedBall {
   color: ColorId;
   row: number;
   col: number;
+}
+
+/**
+ * Builds a jagged multi-segment SVG polyline path between two screen coordinates
+ * for Cyberpunk chain-reaction plasma lightning arcs.
+ */
+function buildLightningPath(
+  x1: number,
+  y1: number,
+  x2: number,
+  y2: number,
+  seed: number,
+): string {
+  const dx = x2 - x1;
+  const dy = y2 - y1;
+  const dist = Math.hypot(dx, dy) || 1;
+  const nx = -dy / dist;
+  const ny = dx / dist;
+  const segments = Math.max(4, Math.min(9, Math.round(dist / 36)));
+  const points: string[] = [`${x1.toFixed(1)},${y1.toFixed(1)}`];
+
+  for (let i = 1; i < segments; i++) {
+    const t = i / segments;
+    const pseudo = Math.sin(seed * 12.9898 + i * 78.233) * 43758.5453;
+    const jitter = ((pseudo - Math.floor(pseudo)) - 0.5) * 2;
+    const amp = Math.min(22, dist * 0.16) * (1 - Math.abs(t - 0.5) * 1.1);
+    const px = x1 + dx * t + nx * jitter * amp;
+    const py = y1 + dy * t + ny * jitter * amp;
+    points.push(`${px.toFixed(1)},${py.toFixed(1)}`);
+  }
+
+  points.push(`${x2.toFixed(1)},${y2.toFixed(1)}`);
+  return points.join(' ');
+}
+
+function getOverdriveTier(streak: number): number {
+  if (streak >= 10) return 4; // Singularity prismatic
+  if (streak >= 7) return 3;  // Superconductor violet/gold
+  if (streak >= 4) return 2;  // Hypercharge magenta
+  if (streak >= 2) return 1;  // Overdrive cyan
+  return 0;
 }
 
 export function GameBoard({
@@ -88,9 +154,13 @@ export function GameBoard({
   ghostBursts,
   particles,
   shockwaves,
+  flashes,
+  lightningArcs,
   popups,
+  screenFlash,
   ambientColor,
-  impactKey,
+  comboStreak,
+  impactEvent,
   onCellTap,
   children,
 }: GameBoardProps) {
@@ -99,7 +169,8 @@ export function GameBoard({
   const [cellSize, setCellSize] = useState<number>(20);
 
   const { cols, rows } = useMemo(() => getDimensionsFromBoard(board), [board]);
-  const frameBorderPx = isRetro ? 4 : isFuturistic ? 2 : 2;
+  const frameBorderPx = isRetro ? 4 : 2;
+  const overdriveTier = isFuturistic ? getOverdriveTier(comboStreak) : 0;
 
   useEffect(() => {
     const el = stageRef.current;
@@ -117,7 +188,6 @@ export function GameBoard({
       const innerW = contentW !== undefined ? contentW : rect.width - padX;
       const innerH = contentH !== undefined ? contentH : rect.height - padY;
 
-      // Subtract border + 2px subpixel buffer so no cell ever clips on high-DPR phones
       const availW = Math.max(100, innerW - frameBorderPx - 2);
       const availH = Math.max(100, innerH - frameBorderPx - 2);
       const nextCell = Math.max(
@@ -183,9 +253,12 @@ export function GameBoard({
     }
   };
 
+  const impactClass =
+    isFuturistic && impactEvent ? `is-impact-${impactEvent.level}` : '';
+
   return (
     <main
-      className="board-zone"
+      className={`board-zone ${overdriveTier > 0 ? `overdrive-tier-${overdriveTier}` : ''}`}
       ref={stageRef}
       aria-label="Plateau de jeu SameGame"
       style={
@@ -194,12 +267,28 @@ export function GameBoard({
           : undefined
       }
     >
-      {isFuturistic && <div className="futuristic-aura" aria-hidden="true" />}
+      {isFuturistic && (
+        <>
+          <div className="futuristic-aura" aria-hidden="true" />
+          <div className="futuristic-scan-beam" aria-hidden="true" />
+        </>
+      )}
+
+      {isFuturistic && screenFlash && (
+        <div
+          key={`sflash-${screenFlash.id}`}
+          className="fx-screen-flash"
+          style={
+            { '--flash-color': screenFlash.color } as React.CSSProperties
+          }
+          aria-hidden="true"
+        />
+      )}
 
       <div
-        key={isFuturistic && impactKey > 0 ? `impact-${impactKey}` : 'frame'}
-        className={`board-frame ${hasSelection ? 'board-has-selection' : ''} ${
-          isFuturistic && impactKey > 0 ? 'is-impacting' : ''
+        key={isFuturistic && impactEvent ? `impact-${impactEvent.id}` : 'frame'}
+        className={`board-frame ${hasSelection ? 'board-has-selection' : ''} ${impactClass} ${
+          overdriveTier > 0 ? `is-overdrive-${overdriveTier}` : ''
         }`}
         style={{
           width: boardW,
@@ -340,59 +429,142 @@ export function GameBoard({
             }),
           )}
 
-          {/* Futuristic shockwaves & burst particles */}
+          {/* Cyberpunk Core Detonation Flashes */}
           {isFuturistic &&
-            shockwaves.map((wave) => (
+            flashes.map((flash) => (
               <div
-                key={`wave-${wave.id}`}
-                className="fx-shockwave"
+                key={`flash-${flash.id}`}
+                className="fx-core-flash"
                 style={
                   {
-                    left: wave.col * cellSize,
-                    top: wave.row * cellSize,
-                    width: cellSize * wave.size,
-                    height: cellSize * wave.size,
-                    '--wave-color': wave.color,
+                    left: flash.col * cellSize,
+                    top: flash.row * cellSize,
+                    width: cellSize * flash.size,
+                    height: cellSize * flash.size,
+                    '--flash-color': flash.color,
                   } as React.CSSProperties
                 }
               />
             ))}
 
+          {/* Double Expanding Neon Shockwaves */}
+          {isFuturistic &&
+            shockwaves.map((wave) => (
+              <div key={`wave-wrap-${wave.id}`}>
+                <div
+                  className={`fx-shockwave ${wave.mega ? 'is-mega' : ''}`}
+                  style={
+                    {
+                      left: wave.col * cellSize,
+                      top: wave.row * cellSize,
+                      width: cellSize * wave.size,
+                      height: cellSize * wave.size,
+                      '--wave-color': wave.color,
+                    } as React.CSSProperties
+                  }
+                />
+                <div
+                  className="fx-shockwave-outer"
+                  style={
+                    {
+                      left: wave.col * cellSize,
+                      top: wave.row * cellSize,
+                      width: cellSize * (wave.size * 1.45),
+                      height: cellSize * (wave.size * 1.45),
+                      '--wave-color': wave.color,
+                    } as React.CSSProperties
+                  }
+                />
+              </div>
+            ))}
+
+          {/* High-Voltage Plasma Lightning Arcs linking Chain Reactions */}
+          {isFuturistic && lightningArcs.length > 0 && (
+            <svg
+              className="fx-lightning-svg"
+              width={boardW}
+              height={boardH}
+              viewBox={`0 0 ${boardW} ${boardH}`}
+              aria-hidden="true"
+            >
+              {lightningArcs.map((arc) => {
+                const pts = buildLightningPath(
+                  arc.fromCol * cellSize,
+                  arc.fromRow * cellSize,
+                  arc.toCol * cellSize,
+                  arc.toRow * cellSize,
+                  arc.id,
+                );
+                return (
+                  <g key={`arc-${arc.id}`} className="fx-lightning-group">
+                    <polyline
+                      points={pts}
+                      fill="none"
+                      stroke={arc.color}
+                      strokeWidth="7"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      opacity="0.45"
+                    />
+                    <polyline
+                      points={pts}
+                      fill="none"
+                      stroke={arc.color}
+                      strokeWidth="3.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                    <polyline
+                      points={pts}
+                      fill="none"
+                      stroke="#ffffff"
+                      strokeWidth="1.5"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </g>
+                );
+              })}
+            </svg>
+          )}
+
+          {/* Glowing Plasma Orbs & High-Velocity Directional Explosion Sparks */}
           {isFuturistic &&
             particles.map((p) => (
               <span
                 key={p.id}
-                className="fx-particle"
+                className={p.kind === 'spark' ? 'fx-spark' : 'fx-particle'}
                 style={
                   {
                     left: p.x * cellSize,
                     top: p.y * cellSize,
-                    width: p.size,
-                    height: p.size,
+                    width: p.kind === 'spark' ? p.size * 3.1 : p.size,
+                    height: p.kind === 'spark' ? Math.max(2, p.size * 0.45) : p.size,
                     backgroundColor: p.color,
                     '--pdx': `${p.dx}px`,
                     '--pdy': `${p.dy}px`,
                     '--pcolor': p.color,
+                    '--pangle': `${p.angleDeg}deg`,
                   } as React.CSSProperties
                 }
               />
             ))}
 
-          {/* Floating score & combo popups */}
+          {/* Floating Score, Chain & Combo Callout Popups */}
           {isFuturistic &&
             popups.map((pop) => (
               <div
                 key={`pop-${pop.id}`}
-                className="fx-popup"
+                className={`fx-popup ${pop.isChain ? 'is-chain' : ''}`}
                 style={
                   {
                     left: Math.min(
-                      boardW - 44,
-                      Math.max(44, pop.col * cellSize),
+                      boardW - 56,
+                      Math.max(56, pop.col * cellSize),
                     ),
                     top: Math.min(
-                      boardH - 22,
-                      Math.max(22, pop.row * cellSize),
+                      boardH - 26,
+                      Math.max(26, pop.row * cellSize),
                     ),
                     '--pop-color': pop.color,
                   } as React.CSSProperties
@@ -407,7 +579,7 @@ export function GameBoard({
         </div>
       </div>
 
-      {/* Optional game-over overlay spans the full board zone instead of clipping inside narrow 10x20 frames */}
+      {/* Optional game-over overlay spans the full board zone */}
       {children}
     </main>
   );

@@ -158,7 +158,15 @@ export function Sidebar({
               <span
                 key={`combo-${comboTimerKey}`}
                 id="combo-badge"
-                className="combo-badge"
+                className={`combo-badge ${
+                  comboStreak >= 10
+                    ? 'is-tier-4'
+                    : comboStreak >= 7
+                      ? 'is-tier-3'
+                      : comboStreak >= 4
+                        ? 'is-tier-2'
+                        : 'is-tier-1'
+                }`}
               >
                 COMBO ×{comboStreak}
               </span>
@@ -178,7 +186,15 @@ export function Sidebar({
             <div className="combo-bar-track" aria-hidden="true">
               <div
                 key={`bar-${comboTimerKey}`}
-                className="combo-bar-fill"
+                className={`combo-bar-fill ${
+                  comboStreak >= 10
+                    ? 'is-tier-4'
+                    : comboStreak >= 7
+                      ? 'is-tier-3'
+                      : comboStreak >= 4
+                        ? 'is-tier-2'
+                        : 'is-tier-1'
+                }`}
                 style={
                   {
                     '--combo-duration': `${comboWindowMs}ms`,
@@ -210,9 +226,11 @@ export function Sidebar({
                 </span>
               </div>
               <div className="status-readout-sub">
-                {selection.comboBonus > 0
-                  ? `Dont +${selection.comboBonus} combo (×${Math.min(5, comboStreak + 1)})`
-                  : 'Touchez à nouveau pour valider'}
+                {isFuturistic && selection.count >= 6
+                  ? `Réaction en chaîne${selection.comboBonus > 0 ? ` · ×${comboStreak + 1}` : ' !'}`
+                  : selection.comboBonus > 0
+                    ? `Dont +${selection.comboBonus} combo (×${comboStreak + 1})`
+                    : 'Touchez à nouveau pour valider'}
               </div>
             </>
           ) : isGameOver ? (

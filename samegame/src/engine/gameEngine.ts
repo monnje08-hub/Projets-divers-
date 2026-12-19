@@ -381,3 +381,71 @@ export function findLargestGroup(board: Board): Position[] {
 
   return best;
 }
+
+/**
+ * Finds the best nearby valid group (size >= minSize) to ignite during a
+ * Futuristic 3D chain reaction, balancing proximity to the previous blast
+ * epicenter with cluster size for dramatic cascading detonations.
+ */
+export function findChainReactionTarget(
+  board: Board,
+  epicenterRow: number,
+  epicenterCol: number,
+  minSize = 3,
+): Position[] {
+  const { cols, rows } = getDimensionsFromBoard(board);
+  const visited = new Uint8Array(rows * cols);
+  let bestGroup: Position[] = [];
+  let bestScore = -Infinity;
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const idx = r * cols + c;
+      if (visited[idx]) continue;
+      if (!board[r][c]) {
+        visited[idx] = 1;
+        continue;
+      }
+      const group = findConnectedGroup(board, r, c);
+      for (const p of group) {
+        visited[p.row * cols + p.col] = 1;
+      }
+      if (group.length < minSize) continue;
+
+      let sumR = 0;
+      let sumC = 0;
+      for (const p of group) {
+        sumR += p.row;
+        sumC += p.col;
+      }
+      const meanR = sumR / group.length;
+      const meanC = sumC / group.length;
+      const dist = Math.hypot(meanR - epicenterRow, meanC - epicenterCol);
+      // Prefer nearby medium-to-large clusters so the plasma arc jumps organically
+      const score = group.length * 1.4 - dist * 1.1;
+      if (score > bestScore) {
+        bestScore = score;
+        bestGroup = group;
+      }
+    }
+  }
+
+  return bestGroup;
+}
+
+export const BASE_COMBO_WINDOW_MS = 5000;
+export const MIN_COMBO_WINDOW_MS = 1100;
+const COMBO_WINDOW_DECAY_RATE = 0.89;
+
+/**
+ * Computes the combo timer window (ms) for a given combo streak in Futuristic 3D mode.
+ * The higher the combo, the tighter the window (-11% per streak level),
+ * down to a high-adrenaline floor of 1.1s so endless combos require real speed.
+ */
+export function getComboWindowMs(streak: number): number {
+  if (streak <= 1) return BASE_COMBO_WINDOW_MS;
+  const decayed =
+    BASE_COMBO_WINDOW_MS * Math.pow(COMBO_WINDOW_DECAY_RATE, streak - 1);
+  return Math.max(MIN_COMBO_WINDOW_MS, Math.round(decayed));
+}
+

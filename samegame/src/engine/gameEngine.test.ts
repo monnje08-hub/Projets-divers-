@@ -1,15 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import {
+  BASE_COMBO_WINDOW_MS,
   BOARD_COLS,
   BOARD_ROWS,
   CLEAR_BOARD_BONUS,
+  MIN_COMBO_WINDOW_MS,
   applyGravity,
   calculateGroupScore,
   countRemainingBalls,
   createBoard,
   executeMove,
   findConnectedGroup,
+  findChainReactionTarget,
   findLargestGroup,
+  getComboWindowMs,
   hasValidMoves,
   shiftEmptyColumnsLeft,
   type Board,
@@ -209,5 +213,34 @@ describe('gameEngine - Psion Revo SameGame rules', () => {
     const largest = findLargestGroup(board);
     expect(largest).toHaveLength(4);
     expect(board[largest[0].row][largest[0].col]?.color).toBe(1);
+  });
+
+  it('selects a nearby valid cluster for futuristic chain reactions', () => {
+    const board = makeBoardFromPattern([
+      '00..111.....222',
+      '23..1.......2..',
+    ]);
+    // Blast near col 2 should pick the nearby 4-ball '1' cluster over the distant '2' cluster
+    const target = findChainReactionTarget(board, BOARD_ROWS - 1, 2, 3);
+    expect(target).toHaveLength(4);
+    expect(board[target[0].row][target[0].col]?.color).toBe(1);
+
+    // Returns empty if no group meets minSize
+    const none = findChainReactionTarget(board, BOARD_ROWS - 1, 2, 10);
+    expect(none).toHaveLength(0);
+  });
+
+  it('tightens the combo timer progressively as the combo streak increases', () => {
+    const w1 = getComboWindowMs(1);
+    const w3 = getComboWindowMs(3);
+    const w6 = getComboWindowMs(6);
+    const w10 = getComboWindowMs(10);
+    const w30 = getComboWindowMs(30);
+
+    expect(w1).toBe(BASE_COMBO_WINDOW_MS);
+    expect(w3).toBeLessThan(w1);
+    expect(w6).toBeLessThan(w3);
+    expect(w10).toBeLessThan(w6);
+    expect(w30).toBe(MIN_COMBO_WINDOW_MS);
   });
 });
