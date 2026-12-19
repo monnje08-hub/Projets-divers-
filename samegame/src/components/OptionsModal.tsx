@@ -1,3 +1,4 @@
+import { useEffect, useRef, useState } from 'react';
 import {
   COLOR_PRESETS,
   DEFAULT_CUSTOM_COLORS,
@@ -7,6 +8,7 @@ import {
 import { getRetroBallSprite } from '../constants/retroSprites';
 import type { BoardLayout, ColorCount, ColorId } from '../engine/gameEngine';
 import type { GameSettings } from '../engine/storage';
+import { BallColorPicker } from './BallColorPicker';
 import { BallGlyph } from './BallGlyph';
 
 interface OptionsModalProps {
@@ -36,9 +38,28 @@ export function OptionsModal({
   onApplyPendingBoardNow,
   onClose,
 }: OptionsModalProps) {
+  const [editingSlot, setEditingSlot] = useState<ColorId | null>(null);
+  const editorAnchorRef = useRef<HTMLDivElement | null>(null);
+
   const isRetro = settings.theme === 'retro';
   const showCustomColorControls =
     !isRetro || settings.retroColorMode === 'custom';
+
+  const activeEditingSlot: ColorId | null =
+    showCustomColorControls &&
+    editingSlot !== null &&
+    editingSlot < settings.colorCount
+      ? editingSlot
+      : null;
+
+  useEffect(() => {
+    if (activeEditingSlot !== null && editorAnchorRef.current) {
+      editorAnchorRef.current.scrollIntoView({
+        behavior: 'smooth',
+        block: 'nearest',
+      });
+    }
+  }, [activeEditingSlot]);
 
   const colorCountPending =
     gameInProgress && settings.colorCount !== activeBoardColorCount;
@@ -354,6 +375,7 @@ export function OptionsModal({
                   })}
                   {isRetro && !isDefaultColors && (
                     <button
+                      id="btn-reset-colors"
                       type="button"
                       className="preset-chip"
                       onClick={() =>
@@ -362,55 +384,77 @@ export function OptionsModal({
                         })
                       }
                     >
-                      Réinit.
+                      Réinitialiser
                     </button>
                   )}
                 </div>
 
                 <div className="color-pickers-row">
-                  {palette.slice(0, settings.colorCount).map((entry) => (
-                    <label
-                      key={entry.id}
-                      className="color-swatch-picker"
-                      title={`Choisir la couleur de ${entry.name}`}
-                    >
-                      <input
+                  {palette.slice(0, settings.colorCount).map((entry) => {
+                    const isEditing = activeEditingSlot === entry.id;
+                    return (
+                      <button
+                        key={entry.id}
                         id={`color-picker-${entry.id}`}
-                        type="color"
-                        value={entry.hex}
-                        onChange={(e) =>
-                          handleSingleColorChange(entry.id, e.target.value)
-                        }
-                        aria-label={`Couleur ${entry.name}`}
-                      />
-                      <span
-                        className="color-swatch-ball"
-                        style={
-                          isRetro
-                            ? undefined
-                            : { backgroundColor: entry.hex }
+                        type="button"
+                        aria-expanded={isEditing}
+                        aria-label={`Modifier la couleur de ${entry.name} (${entry.hex})`}
+                        title={`Choisir la couleur de ${entry.name}`}
+                        className={`color-swatch-picker ${isEditing ? 'is-editing' : ''}`}
+                        onClick={() =>
+                          setEditingSlot(isEditing ? null : entry.id)
                         }
                       >
-                        {isRetro ? (
-                          <img
-                            className="retro-ball-sprite"
-                            src={getRetroBallSprite(
-                              entry.id,
-                              false,
-                              'custom',
-                              entry.hex,
-                              settings.retroLcdTint,
-                            )}
-                            alt=""
-                          />
-                        ) : (
-                          settings.showPatterns && <BallGlyph color={entry.id} />
-                        )}
-                      </span>
-                      <span className="color-swatch-hex">{entry.hex}</span>
-                    </label>
-                  ))}
+                        <span
+                          className="color-swatch-ball"
+                          style={
+                            isRetro
+                              ? undefined
+                              : { backgroundColor: entry.hex }
+                          }
+                        >
+                          {isRetro ? (
+                            <img
+                              className="retro-ball-sprite"
+                              src={getRetroBallSprite(
+                                entry.id,
+                                false,
+                                'custom',
+                                entry.hex,
+                                settings.retroLcdTint,
+                              )}
+                              alt=""
+                            />
+                          ) : (
+                            settings.showPatterns && (
+                              <BallGlyph color={entry.id} />
+                            )
+                          )}
+                        </span>
+                        <span className="color-swatch-hex">{entry.hex}</span>
+                      </button>
+                    );
+                  })}
                 </div>
+
+                {activeEditingSlot !== null ? (
+                  <div ref={editorAnchorRef}>
+                    <BallColorPicker
+                      entry={palette[activeEditingSlot]}
+                      isRetro={isRetro}
+                      retroLcdTint={settings.retroLcdTint}
+                      showPatterns={settings.showPatterns}
+                      onChangeHex={(hex) =>
+                        handleSingleColorChange(activeEditingSlot, hex)
+                      }
+                      onClose={() => setEditingSlot(null)}
+                    />
+                  </div>
+                ) : (
+                  <span className="option-hint">
+                    Touchez une bille ci-dessus pour ouvrir la palette.
+                  </span>
+                )}
               </>
             ) : (
               <div className="color-pickers-row">

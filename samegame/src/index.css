@@ -242,6 +242,14 @@ button {
   cursor: pointer;
 }
 
+input,
+textarea {
+  font-family: inherit;
+  user-select: text;
+  -webkit-user-select: text;
+  -webkit-touch-callout: default;
+}
+
 /* ==========================================================================
    APP SHELL — Psion Revo Panoramic Layout (82% Board / 18% Sidebar)
    ========================================================================== */
@@ -1127,6 +1135,8 @@ button {
 .modal-body {
   padding: 13px 16px;
   overflow-y: auto;
+  -webkit-overflow-scrolling: touch;
+  overscroll-behavior: contain;
   display: flex;
   flex-direction: column;
   gap: 11px;
@@ -1271,7 +1281,7 @@ button {
 .color-pickers-row {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-start;
   gap: 6px;
   flex-wrap: wrap;
 }
@@ -1286,19 +1296,28 @@ button {
   border: 1px solid var(--btn-border);
   background-color: var(--btn-bg);
   cursor: pointer;
+  transition:
+    border-color 110ms ease,
+    box-shadow 110ms ease,
+    background-color 110ms ease;
+}
+
+.color-swatch-picker:hover {
+  background-color: var(--btn-bg-hover);
+}
+
+.color-swatch-picker.is-editing {
+  border-color: var(--ink-primary);
+  box-shadow: 0 0 0 1.5px var(--ink-primary);
 }
 
 [data-theme='retro'] .color-swatch-picker {
   border-radius: 0;
+  transition: none;
 }
 
-.color-swatch-picker input[type='color'] {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  opacity: 0;
-  cursor: pointer;
+[data-theme='retro'] .color-swatch-picker.is-editing {
+  box-shadow: inset 0 0 0 1px var(--ink-primary);
 }
 
 .color-swatch-ball {
@@ -1319,6 +1338,193 @@ button {
   font-variant-numeric: tabular-nums;
   color: var(--ink-secondary);
   letter-spacing: 0.02em;
+}
+
+/* Inline Self-Contained BallColorPicker Panel */
+.color-editor-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 9px;
+  padding: 9px 10px;
+  margin-top: 2px;
+  background-color: var(--btn-bg);
+  border: 1px solid var(--btn-border);
+  border-radius: 7px;
+  animation: fade-in 120ms ease-out;
+}
+
+[data-theme='retro'] .color-editor-panel {
+  border-radius: 0;
+  animation: none;
+}
+
+.color-editor-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.color-editor-title-group {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.color-editor-preview {
+  width: 24px;
+  height: 24px;
+}
+
+.color-editor-name {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink-primary);
+}
+
+.color-editor-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.color-hex-input {
+  width: 82px;
+  height: 28px;
+  padding: 3px 7px;
+  border-radius: 5px;
+  border: 1px solid var(--btn-border);
+  background-color: var(--readout-bg);
+  color: var(--ink-primary);
+  font-size: 11.5px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  outline: none;
+}
+
+.color-hex-input:focus {
+  border-color: var(--ink-primary);
+}
+
+[data-theme='retro'] .color-hex-input {
+  border-radius: 0;
+}
+
+.swatch-grid {
+  display: grid;
+  grid-template-columns: repeat(8, 1fr);
+  gap: 5px;
+}
+
+.swatch-tile {
+  aspect-ratio: 1 / 1;
+  width: 100%;
+  min-height: 24px;
+  border-radius: 5px;
+  border: 1px solid rgba(0, 0, 0, 0.16);
+  padding: 0;
+  box-shadow: inset 0 -1.5px 2px rgba(0, 0, 0, 0.18);
+  transition: transform 80ms ease;
+}
+
+.swatch-tile:active {
+  transform: scale(0.92);
+}
+
+.swatch-tile.is-selected {
+  box-shadow:
+    0 0 0 2px var(--btn-bg),
+    0 0 0 3.5px var(--ink-primary);
+  z-index: 1;
+}
+
+[data-theme='retro'] .swatch-tile {
+  border-radius: 0;
+  border-color: #1f201b;
+  box-shadow: none;
+  transition: none;
+}
+
+.hsl-sliders {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.hsl-slider-row {
+  display: grid;
+  grid-template-columns: 64px 1fr 34px;
+  align-items: center;
+  gap: 8px;
+}
+
+.hsl-label {
+  font-size: 11px;
+  font-weight: 600;
+  color: var(--ink-secondary);
+}
+
+.hsl-value {
+  font-size: 10.5px;
+  font-weight: 600;
+  color: var(--ink-muted);
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.hsl-range {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 100%;
+  height: 12px;
+  border-radius: 999px;
+  border: 1px solid rgba(0, 0, 0, 0.18);
+  outline: none;
+  margin: 0;
+  cursor: pointer;
+  touch-action: pan-x;
+}
+
+[data-theme='retro'] .hsl-range {
+  border-radius: 0;
+  border-color: #1f201b;
+}
+
+.hsl-range::-webkit-slider-thumb {
+  -webkit-appearance: none;
+  appearance: none;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  border: 2px solid var(--ink-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+.hsl-range::-moz-range-thumb {
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  background: var(--btn-bg);
+  border: 2px solid var(--ink-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.28);
+  cursor: pointer;
+}
+
+[data-theme='retro'] .hsl-range::-webkit-slider-thumb {
+  border-radius: 0;
+  width: 16px;
+  height: 18px;
+}
+
+[data-theme='retro'] .hsl-range::-moz-range-thumb {
+  border-radius: 0;
+  width: 16px;
+  height: 18px;
 }
 
 .apply-banner {

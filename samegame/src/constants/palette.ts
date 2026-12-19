@@ -16,6 +16,15 @@ export interface ColorPreset {
   readonly colors: CustomColorsTuple;
 }
 
+export interface HslColor {
+  /** Hue in [0, 360) */
+  h: number;
+  /** Saturation in [0, 100] */
+  s: number;
+  /** Lightness in [0, 100] */
+  l: number;
+}
+
 export const BALL_SLOT_NAMES: readonly [string, string, string, string, string] = [
   'Bille 1',
   'Bille 2',
@@ -55,8 +64,58 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
   },
 ];
 
+/**
+ * 24 curated harmonious matte & high-contrast swatches for instant 1-tap
+ * color picking on mobile (iOS Safari PWA & Android WebView).
+ */
+export const COLOR_SWATCH_LIBRARY: readonly string[] = [
+  // Row 1 — Blues, Teals, Greens
+  '#223A52',
+  '#3B5B78',
+  '#4B7BA6',
+  '#2E6F73',
+  '#4E7A65',
+  '#2D7D5B',
+  '#62794B',
+  '#7D9A58',
+  // Row 2 — Ochres, Oranges, Terracottas, Reds
+  '#D4A017',
+  '#C99E48',
+  '#C98C32',
+  '#D47A3A',
+  '#C26D4F',
+  '#C84B31',
+  '#A74B3E',
+  '#8C2D38',
+  // Row 3 — Roses, Plums, Violets, Neutrals
+  '#B86B77',
+  '#9E476A',
+  '#8E3B6E',
+  '#7A5470',
+  '#5E4E75',
+  '#52565E',
+  '#7A786F',
+  '#353533',
+];
+
 export function isValidHexColor(value: unknown): value is string {
   return typeof value === 'string' && /^#[0-9a-fA-F]{6}$/.test(value);
+}
+
+export function normalizeHexInput(raw: string): string | null {
+  const trimmed = raw.trim().replace(/^#/, '');
+  if (/^[0-9a-fA-F]{3}$/.test(trimmed)) {
+    const expanded = trimmed
+      .split('')
+      .map((ch) => ch + ch)
+      .join('')
+      .toUpperCase();
+    return `#${expanded}`;
+  }
+  if (/^[0-9a-fA-F]{6}$/.test(trimmed)) {
+    return `#${trimmed.toUpperCase()}`;
+  }
+  return null;
 }
 
 export function hexToRgb(hex: string): [number, number, number] {
@@ -77,6 +136,78 @@ export function rgbToHex(r: number, g: number, b: number): string {
       .join('')
       .toUpperCase()
   );
+}
+
+export function hexToHsl(hex: string): HslColor {
+  const [rRaw, gRaw, bRaw] = hexToRgb(hex);
+  const r = rRaw / 255;
+  const g = gRaw / 255;
+  const b = bRaw / 255;
+  const max = Math.max(r, g, b);
+  const min = Math.min(r, g, b);
+  const l = (max + min) / 2;
+  const d = max - min;
+
+  let h = 0;
+  let s = 0;
+  if (d !== 0) {
+    s = d / (1 - Math.abs(2 * l - 1));
+    switch (max) {
+      case r:
+        h = ((g - b) / d) % 6;
+        break;
+      case g:
+        h = (b - r) / d + 2;
+        break;
+      default:
+        h = (r - g) / d + 4;
+        break;
+    }
+    h *= 60;
+    if (h < 0) h += 360;
+  }
+
+  return {
+    h: Math.round(h),
+    s: Math.round(s * 100),
+    l: Math.round(l * 100),
+  };
+}
+
+export function hslToHex(h: number, s: number, l: number): string {
+  const hue = ((h % 360) + 360) % 360;
+  const sat = Math.max(0, Math.min(100, s)) / 100;
+  const lig = Math.max(0, Math.min(100, l)) / 100;
+
+  const c = (1 - Math.abs(2 * lig - 1)) * sat;
+  const x = c * (1 - Math.abs(((hue / 60) % 2) - 1));
+  const m = lig - c / 2;
+
+  let r = 0;
+  let g = 0;
+  let b = 0;
+
+  if (hue < 60) {
+    r = c;
+    g = x;
+  } else if (hue < 120) {
+    r = x;
+    g = c;
+  } else if (hue < 180) {
+    g = c;
+    b = x;
+  } else if (hue < 240) {
+    g = x;
+    b = c;
+  } else if (hue < 300) {
+    r = x;
+    b = c;
+  } else {
+    r = c;
+    b = x;
+  }
+
+  return rgbToHex((r + m) * 255, (g + m) * 255, (b + m) * 255);
 }
 
 function mixRgb(

@@ -68,11 +68,19 @@ self.addEventListener('fetch', (event) => {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin) return;
 
-  if (request.mode === 'navigate' && !/\.[a-z0-9]+$/i.test(url.pathname)) {
+  if (request.mode === 'navigate' && !/\\.[a-z0-9]+$/i.test(url.pathname)) {
     event.respondWith(
-      caches.match('./index.html').then((cached) =>
-        cached || fetch(request).catch(() => caches.match('./'))
-      )
+      fetch(request)
+        .then((response) => {
+          if (response && response.ok && response.type === 'basic') {
+            const clone = response.clone();
+            caches.open(CACHE_NAME).then((cache) => cache.put('./index.html', clone));
+          }
+          return response;
+        })
+        .catch(() =>
+          caches.match('./index.html').then((cached) => cached || caches.match('./'))
+        )
     );
     return;
   }
