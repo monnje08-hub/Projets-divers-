@@ -1,12 +1,9 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmNewGameModal } from './components/ConfirmNewGameModal';
+import type { CyberpunkFxHandle } from './components/CyberpunkFxCanvas';
 import {
   GameBoard,
   type FloatingPopup,
-  type FxFlash,
-  type FxLightningArc,
-  type FxParticle,
-  type FxShockwave,
   type GhostBurst,
 } from './components/GameBoard';
 import { GameOverOverlay } from './components/GameOverOverlay';
@@ -198,15 +195,7 @@ export function App() {
   const [selectedGroup, setSelectedGroup] = useState<Position[]>([]);
   const [hintGroup, setHintGroup] = useState<Position[]>([]);
   const [ghostBursts, setGhostBursts] = useState<GhostBurst[]>([]);
-  const [particles, setParticles] = useState<FxParticle[]>([]);
-  const [shockwaves, setShockwaves] = useState<FxShockwave[]>([]);
-  const [flashes, setFlashes] = useState<FxFlash[]>([]);
-  const [lightningArcs, setLightningArcs] = useState<FxLightningArc[]>([]);
   const [popups, setPopups] = useState<FloatingPopup[]>([]);
-  const [screenFlash, setScreenFlash] = useState<{
-    id: number;
-    color: string;
-  } | null>(null);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [impactEvent, setImpactEvent] = useState<{
     id: number;
@@ -229,6 +218,7 @@ export function App() {
   const [isHighScoresOpen, setIsHighScoresOpen] = useState(false);
   const [isConfirmNewOpen, setIsConfirmNewOpen] = useState(false);
 
+  const fxCanvasRef = useRef<CyberpunkFxHandle | null>(null);
   const burstCounterRef = useRef(1);
   const deltaCounterRef = useRef(1);
   const fxCounterRef = useRef(1);
@@ -423,16 +413,12 @@ export function App() {
       withSound = true,
     ) => {
       cancelPendingChain();
+      fxCanvasRef.current?.clear();
       setGame(createInitialGameState(colorCount, layout, variant));
       setSelectedGroup([]);
       setHintGroup([]);
       setGhostBursts([]);
-      setParticles([]);
-      setShockwaves([]);
-      setFlashes([]);
-      setLightningArcs([]);
       setPopups([]);
-      setScreenFlash(null);
       setAmbientColor(null);
       setImpactEvent(null);
       setLastDelta(null);
@@ -471,54 +457,25 @@ export function App() {
       const brightHex = palette[removed[0].color]?.lightTop ?? '#7DF5FF';
       setAmbientColor(mainHex);
 
+      // Push particles, flashes, shockwaves & lightning straight to the 2D Canvas (zero React DOM churn!)
+      fxCanvasRef.current?.spawnExplosion({
+        balls: removed.map((b) => ({
+          col: b.col,
+          row: b.row,
+          color: palette[b.color]?.lightTop ?? brightHex,
+        })),
+        epicenterCol: centroid.col,
+        epicenterRow: centroid.row,
+        mainColor: mainHex,
+        brightColor: brightHex,
+        groupSize,
+        streak,
+        chainDepth,
+        isBoardCleared,
+        arcFrom,
+      });
+
       const isMega = groupSize >= 6 || chainDepth >= 1 || streak >= 5;
-      const sampled = removed.length > 16 ? removed.slice(0, 16) : removed;
-      const newParticles: FxParticle[] = [];
-      const perBall = isMega
-        ? removed.length > 10
-          ? 3
-          : 5
-        : removed.length > 8
-          ? 2
-          : 3;
-
-      for (const b of sampled) {
-        const orbHex = palette[b.color]?.lightTop ?? brightHex;
-        for (let i = 0; i < perBall; i++) {
-          const angle = Math.random() * Math.PI * 2;
-          const speed = isMega ? 42 + Math.random() * 78 : 26 + Math.random() * 44;
-          const isSpark = i % 2 === 0;
-          newParticles.push({
-            id: `p-${fxId}-${b.id}-${i}`,
-            x: b.col + 0.5,
-            y: b.row + 0.5,
-            dx: Math.cos(angle) * speed,
-            dy: Math.sin(angle) * speed - (isMega ? 10 : 5),
-            color: isSpark && Math.random() > 0.55 ? '#FFFFFF' : orbHex,
-            size: isSpark ? 3.5 + Math.random() * 3.5 : 4 + Math.random() * 4.5,
-            kind: isSpark ? 'spark' : 'orb',
-            angleDeg: (angle * 180) / Math.PI,
-          });
-        }
-      }
-
-      const wave: FxShockwave = {
-        id: fxId,
-        col: centroid.col,
-        row: centroid.row,
-        color: mainHex,
-        size: Math.min(6.4, (isMega ? 2.4 : 1.7) + groupSize * 0.28 + chainDepth * 0.55),
-        mega: isMega,
-      };
-
-      const flash: FxFlash = {
-        id: fxId,
-        col: centroid.col,
-        row: centroid.row,
-        color: brightHex,
-        size: Math.min(5.5, (isMega ? 2.6 : 1.5) + groupSize * 0.22),
-      };
-
       const label = getCalloutLabel(
         groupSize,
         streak,
@@ -534,27 +491,8 @@ export function App() {
         color: mainHex,
         isChain: chainDepth > 0 || streak >= 6,
       };
-
-      setParticles((prev) => [...prev, ...newParticles]);
-      setShockwaves((prev) => [...prev, wave]);
-      setFlashes((prev) => [...prev, flash]);
-      setPopups((prev) => [...prev, popup]);
-
-      if (arcFrom) {
-        const arc: FxLightningArc = {
-          id: fxId,
-          fromCol: arcFrom.col,
-          fromRow: arcFrom.row,
-          toCol: centroid.col,
-          toRow: centroid.row,
-          color: mainHex,
-        };
-        setLightningArcs((prev) => [...prev, arc]);
-        const arcCleanup = window.setTimeout(() => {
-          setLightningArcs((prev) => prev.filter((a) => a.id !== fxId));
-        }, 420);
-        timersRef.current.push(arcCleanup);
-      }
+      // Cap simultaneous DOM popups to at most 4 so fast cascades stay ultra-snappy
+      setPopups((prev) => [...prev.slice(-3), popup]);
 
       if (isMega || isBoardCleared) {
         const level: 1 | 2 | 3 =
@@ -564,23 +502,12 @@ export function App() {
               ? 2
               : 1;
         setImpactEvent({ id: fxId, level });
-        setScreenFlash({ id: fxId, color: mainHex });
-        const sfCleanup = window.setTimeout(() => {
-          setScreenFlash((curr) => (curr?.id === fxId ? null : curr));
-        }, 320);
-        timersRef.current.push(sfCleanup);
       }
 
-      const particleIds = new Set(newParticles.map((p) => p.id));
-      const fxCleanup = window.setTimeout(() => {
-        setParticles((prev) => prev.filter((p) => !particleIds.has(p.id)));
-        setShockwaves((prev) => prev.filter((w) => w.id !== fxId));
-        setFlashes((prev) => prev.filter((f) => f.id !== fxId));
-      }, 560);
       const popupCleanup = window.setTimeout(() => {
         setPopups((prev) => prev.filter((p) => p.id !== fxId));
-      }, 940);
-      timersRef.current.push(fxCleanup, popupCleanup);
+      }, 900);
+      timersRef.current.push(popupCleanup);
 
       return centroid;
     },
@@ -593,41 +520,11 @@ export function App() {
       const rows = layout === 'portrait' ? 20 : 10;
       CYBERPUNK_COLORS.forEach((hex, idx) => {
         const t = window.setTimeout(() => {
-          const cx = cols * (0.2 + Math.random() * 0.6);
-          const cy = rows * (0.2 + Math.random() * 0.6);
-          const fwId = fxCounterRef.current++;
-          const burstParticles: FxParticle[] = [];
-          for (let i = 0; i < 14; i++) {
-            const angle = (Math.PI * 2 * i) / 14 + Math.random() * 0.2;
-            const speed = 45 + Math.random() * 65;
-            burstParticles.push({
-              id: `fw-${fwId}-${i}`,
-              x: cx,
-              y: cy,
-              dx: Math.cos(angle) * speed,
-              dy: Math.sin(angle) * speed,
-              color: i % 3 === 0 ? '#FFFFFF' : hex,
-              size: 4 + Math.random() * 3,
-              kind: i % 2 === 0 ? 'spark' : 'orb',
-              angleDeg: (angle * 180) / Math.PI,
-            });
-          }
-          setParticles((prev) => [...prev, ...burstParticles]);
-          setShockwaves((prev) => [
-            ...prev,
-            { id: fwId, col: cx, row: cy, color: hex, size: 4.5, mega: true },
-          ]);
-          setFlashes((prev) => [
-            ...prev,
-            { id: fwId, col: cx, row: cy, color: hex, size: 3.4 },
-          ]);
-          const pids = new Set(burstParticles.map((p) => p.id));
-          const cleanup = window.setTimeout(() => {
-            setParticles((prev) => prev.filter((p) => !pids.has(p.id)));
-            setShockwaves((prev) => prev.filter((w) => w.id !== fwId));
-            setFlashes((prev) => prev.filter((f) => f.id !== fwId));
-          }, 600);
-          timersRef.current.push(cleanup);
+          fxCanvasRef.current?.spawnFirework({
+            col: cols * (0.2 + Math.random() * 0.6),
+            row: rows * (0.2 + Math.random() * 0.6),
+            color: hex,
+          });
         }, idx * 140);
         timersRef.current.push(t);
       });
@@ -1037,7 +934,7 @@ export function App() {
     setSelectedGroup([]);
     setHintGroup([]);
     setGhostBursts([]);
-    setLightningArcs([]);
+    fxCanvasRef.current?.clear();
     setShowGameOverCard(false);
     setLastDelta(null);
     resetComboTimer();
@@ -1074,13 +971,9 @@ export function App() {
         }
         if (patch.theme !== 'futuristic' && prev.theme === 'futuristic') {
           cancelPendingChain();
+          fxCanvasRef.current?.clear();
           setHintGroup([]);
-          setParticles([]);
-          setShockwaves([]);
-          setFlashes([]);
-          setLightningArcs([]);
           setPopups([]);
-          setScreenFlash(null);
           resetComboTimer();
         }
         const nextLayout = resolveDesiredLayout(
@@ -1187,15 +1080,11 @@ export function App() {
         hintKeys={hintKeys}
         showPatterns={settings.showPatterns}
         ghostBursts={ghostBursts}
-        particles={particles}
-        shockwaves={shockwaves}
-        flashes={flashes}
-        lightningArcs={lightningArcs}
         popups={popups}
-        screenFlash={screenFlash}
         ambientColor={ambientColor}
         comboStreak={comboStreak}
         impactEvent={impactEvent}
+        fxCanvasRef={fxCanvasRef}
         onCellTap={handleCellTap}
       >
         {game.isGameOver && showGameOverCard && (
