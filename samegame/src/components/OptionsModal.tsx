@@ -114,14 +114,18 @@ export function OptionsModal({
 
         <div className="modal-body">
           {/* 1. Style / Thème */}
-          <div className="option-row">
+          <div className="option-row is-stacked-compact">
             <div className="option-info">
               <span className="option-label">Style visuel</span>
               <span className="option-hint">
-                Moderne mat ou LCD Psion Revo (3 teintes)
+                Mat, Rétro Psion (3 teintes) ou Futuriste 3D (combos)
               </span>
             </div>
-            <div className="segmented-control" role="radiogroup" aria-label="Style visuel">
+            <div
+              className="segmented-control is-theme-grid"
+              role="radiogroup"
+              aria-label="Style visuel"
+            >
               <button
                 id="opt-theme-light"
                 type="button"
@@ -168,7 +172,23 @@ export function OptionsModal({
                   })
                 }
               >
-                Rétro Psion
+                Rétro
+              </button>
+              <button
+                id="opt-theme-futuristic"
+                type="button"
+                role="radio"
+                aria-checked={settings.theme === 'futuristic'}
+                className={`segmented-btn ${settings.theme === 'futuristic' ? 'is-active' : ''}`}
+                onClick={() =>
+                  onUpdateSettings(
+                    settings.theme === 'retro' && settings.colorCount === 3
+                      ? { theme: 'futuristic', colorCount: 4 }
+                      : { theme: 'futuristic' },
+                  )
+                }
+              >
+                Futuriste 3D
               </button>
             </div>
           </div>
@@ -553,7 +573,9 @@ export function OptionsModal({
               <span className="option-hint">
                 {isRetro
                   ? 'Bip piézo Psion EPOC32 synthétisé'
-                  : 'Clic mécanique synthétisé'}
+                  : settings.theme === 'futuristic'
+                    ? 'Accords cristallins & combos harmoniques'
+                    : 'Clic mécanique synthétisé'}
               </span>
             </div>
             <div className="segmented-control" role="radiogroup" aria-label="Retour sonore">

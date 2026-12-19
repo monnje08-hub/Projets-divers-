@@ -19,16 +19,50 @@ export interface GhostBurst {
   readonly balls: RemovedBall[];
 }
 
+export interface FxParticle {
+  readonly id: string;
+  readonly x: number; // grid col center (float)
+  readonly y: number; // grid row center (float)
+  readonly dx: number; // pixel burst offset X
+  readonly dy: number; // pixel burst offset Y
+  readonly color: string;
+  readonly size: number; // px
+}
+
+export interface FxShockwave {
+  readonly id: number;
+  readonly col: number; // float centroid
+  readonly row: number; // float centroid
+  readonly color: string;
+  readonly size: number; // scale multiplier
+}
+
+export interface FloatingPopup {
+  readonly id: number;
+  readonly col: number; // float centroid
+  readonly row: number; // float centroid
+  readonly pointsText: string;
+  readonly label?: string;
+  readonly color: string;
+}
+
 interface GameBoardProps {
   gameId: string;
   board: Board;
   palette: readonly BallPaletteEntry[];
   isRetro: boolean;
+  isFuturistic: boolean;
   retroColorMode: RetroColorMode;
   retroLcdTint: RetroLcdTint;
   selectedKeys: Set<string>;
+  hintKeys: Set<string>;
   showPatterns: boolean;
   ghostBursts: GhostBurst[];
+  particles: FxParticle[];
+  shockwaves: FxShockwave[];
+  popups: FloatingPopup[];
+  ambientColor: string | null;
+  impactKey: number;
   onCellTap: (row: number, col: number) => void;
   children?: React.ReactNode;
 }
@@ -45,25 +79,33 @@ export function GameBoard({
   board,
   palette,
   isRetro,
+  isFuturistic,
   retroColorMode,
   retroLcdTint,
   selectedKeys,
+  hintKeys,
   showPatterns,
   ghostBursts,
+  particles,
+  shockwaves,
+  popups,
+  ambientColor,
+  impactKey,
   onCellTap,
   children,
 }: GameBoardProps) {
   const stageRef = useRef<HTMLDivElement | null>(null);
   const surfaceRef = useRef<HTMLDivElement | null>(null);
-  const [cellSize, setCellSize] = useState<number>(32);
+  const [cellSize, setCellSize] = useState<number>(20);
 
   const { cols, rows } = useMemo(() => getDimensionsFromBoard(board), [board]);
+  const frameBorderPx = isRetro ? 4 : isFuturistic ? 2 : 2;
 
   useEffect(() => {
     const el = stageRef.current;
     if (!el) return;
 
-    const computeSize = () => {
+    const computeSize = (contentW?: number, contentH?: number) => {
       const style = window.getComputedStyle(el);
       const padX =
         parseFloat(style.paddingLeft || '0') +
@@ -71,11 +113,15 @@ export function GameBoard({
       const padY =
         parseFloat(style.paddingTop || '0') +
         parseFloat(style.paddingBottom || '0');
-      const borderSlack = isRetro ? 4 : 2;
-      const availW = Math.max(120, el.clientWidth - padX - borderSlack);
-      const availH = Math.max(120, el.clientHeight - padY - borderSlack);
+      const rect = el.getBoundingClientRect();
+      const innerW = contentW !== undefined ? contentW : rect.width - padX;
+      const innerH = contentH !== undefined ? contentH : rect.height - padY;
+
+      // Subtract border + 2px subpixel buffer so no cell ever clips on high-DPR phones
+      const availW = Math.max(100, innerW - frameBorderPx - 2);
+      const availH = Math.max(100, innerH - frameBorderPx - 2);
       const nextCell = Math.max(
-        10,
+        8,
         Math.floor(Math.min(availW / cols, availH / rows)),
       );
       setCellSize(nextCell);
@@ -83,14 +129,25 @@ export function GameBoard({
 
     computeSize();
 
-    const observer = new ResizeObserver(computeSize);
+    const observer = new ResizeObserver((entries) => {
+      const entry = entries[0];
+      if (entry) {
+        computeSize(entry.contentRect.width, entry.contentRect.height);
+      } else {
+        computeSize();
+      }
+    });
     observer.observe(el);
-    window.addEventListener('orientationchange', computeSize);
+
+    const onViewportResize = () => computeSize();
+    window.addEventListener('orientationchange', onViewportResize);
+    window.visualViewport?.addEventListener('resize', onViewportResize);
     return () => {
       observer.disconnect();
-      window.removeEventListener('orientationchange', computeSize);
+      window.removeEventListener('orientationchange', onViewportResize);
+      window.visualViewport?.removeEventListener('resize', onViewportResize);
     };
-  }, [cols, rows, isRetro]);
+  }, [cols, rows, frameBorderPx]);
 
   const activeBalls = useMemo<PositionedBall[]>(() => {
     const list: PositionedBall[] = [];
@@ -108,7 +165,6 @@ export function GameBoard({
 
   const boardW = cellSize * cols;
   const boardH = cellSize * rows;
-  const frameBorderPx = isRetro ? 4 : 2;
   const hasSelection = selectedKeys.size > 0;
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
@@ -128,12 +184,26 @@ export function GameBoard({
   };
 
   return (
-    <main className="board-zone" ref={stageRef} aria-label="Plateau de jeu SameGame">
+    <main
+      className="board-zone"
+      ref={stageRef}
+      aria-label="Plateau de jeu SameGame"
+      style={
+        isFuturistic && ambientColor
+          ? ({ '--fx-ambient': ambientColor } as React.CSSProperties)
+          : undefined
+      }
+    >
+      {isFuturistic && <div className="futuristic-aura" aria-hidden="true" />}
+
       <div
-        className={`board-frame ${hasSelection ? 'board-has-selection' : ''}`}
+        key={isFuturistic && impactKey > 0 ? `impact-${impactKey}` : 'frame'}
+        className={`board-frame ${hasSelection ? 'board-has-selection' : ''} ${
+          isFuturistic && impactKey > 0 ? 'is-impacting' : ''
+        }`}
         style={{
-          width: boardW + frameBorderPx,
-          height: boardH + frameBorderPx,
+          width: boardW,
+          height: boardH,
         }}
       >
         <div
@@ -145,7 +215,7 @@ export function GameBoard({
           role="grid"
           aria-label={`Grille SameGame ${cols} colonnes par ${rows} lignes`}
         >
-          {/* Ultra-fine precision grid (hidden in Retro mode to match authentic Psion Revo LCD) */}
+          {/* Ultra-fine precision grid (hidden in Retro mode) */}
           <div
             className="board-grid-bg"
             style={{ backgroundSize: `${cellSize}px ${cellSize}px` }}
@@ -155,7 +225,9 @@ export function GameBoard({
           <div key={gameId} style={{ position: 'absolute', inset: 0 }}>
             {activeBalls.map((ball) => {
               const entry = palette[ball.color];
-              const isSelected = selectedKeys.has(posKey(ball.row, ball.col));
+              const key = posKey(ball.row, ball.col);
+              const isSelected = selectedKeys.has(key);
+              const isHinted = isFuturistic && hintKeys.has(key);
 
               return (
                 <div
@@ -196,7 +268,9 @@ export function GameBoard({
                       </div>
                     ) : (
                       <div
-                        className={`ball-disc ${isSelected ? 'is-selected' : ''}`}
+                        className={`ball-disc ${isFuturistic ? 'is-3d' : ''} ${
+                          isSelected ? 'is-selected' : ''
+                        } ${isHinted ? 'is-hinted' : ''}`}
                         data-row={ball.row}
                         data-col={ball.col}
                         data-color={ball.color}
@@ -249,7 +323,7 @@ export function GameBoard({
                     />
                   ) : (
                     <div
-                      className="ball-disc"
+                      className={`ball-disc ${isFuturistic ? 'is-3d' : ''}`}
                       style={
                         {
                           '--ball-base': entry.hex,
@@ -265,6 +339,71 @@ export function GameBoard({
               );
             }),
           )}
+
+          {/* Futuristic shockwaves & burst particles */}
+          {isFuturistic &&
+            shockwaves.map((wave) => (
+              <div
+                key={`wave-${wave.id}`}
+                className="fx-shockwave"
+                style={
+                  {
+                    left: wave.col * cellSize,
+                    top: wave.row * cellSize,
+                    width: cellSize * wave.size,
+                    height: cellSize * wave.size,
+                    '--wave-color': wave.color,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+
+          {isFuturistic &&
+            particles.map((p) => (
+              <span
+                key={p.id}
+                className="fx-particle"
+                style={
+                  {
+                    left: p.x * cellSize,
+                    top: p.y * cellSize,
+                    width: p.size,
+                    height: p.size,
+                    backgroundColor: p.color,
+                    '--pdx': `${p.dx}px`,
+                    '--pdy': `${p.dy}px`,
+                    '--pcolor': p.color,
+                  } as React.CSSProperties
+                }
+              />
+            ))}
+
+          {/* Floating score & combo popups */}
+          {isFuturistic &&
+            popups.map((pop) => (
+              <div
+                key={`pop-${pop.id}`}
+                className="fx-popup"
+                style={
+                  {
+                    left: Math.min(
+                      boardW - 44,
+                      Math.max(44, pop.col * cellSize),
+                    ),
+                    top: Math.min(
+                      boardH - 22,
+                      Math.max(22, pop.row * cellSize),
+                    ),
+                    '--pop-color': pop.color,
+                  } as React.CSSProperties
+                }
+              >
+                <span className="fx-popup-points">{pop.pointsText}</span>
+                {pop.label && (
+                  <span className="fx-popup-label">{pop.label}</span>
+                )}
+              </div>
+            ))}
         </div>
 
         {/* Optional game-over overlay inside the board frame */}

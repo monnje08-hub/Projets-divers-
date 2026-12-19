@@ -271,4 +271,5 @@ export const THEME_COLORS = {
   dark: '#121315',
   retro: '#C6C4B2',
   retroSage: '#8BA490',
+  futuristic: '#090D16',
 } as const;

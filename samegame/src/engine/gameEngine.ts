@@ -351,3 +351,33 @@ export function executeMove(
 export function posKey(row: number, col: number): string {
   return `${row},${col}`;
 }
+
+/**
+ * Finds the largest orthogonally connected valid group (size >= 2) on the board.
+ * Used by the Futuristic mode tactical hint pulse button.
+ */
+export function findLargestGroup(board: Board): Position[] {
+  const { cols, rows } = getDimensionsFromBoard(board);
+  const visited = new Uint8Array(rows * cols);
+  let best: Position[] = [];
+
+  for (let r = 0; r < rows; r++) {
+    for (let c = 0; c < cols; c++) {
+      const idx = r * cols + c;
+      if (visited[idx]) continue;
+      if (!board[r][c]) {
+        visited[idx] = 1;
+        continue;
+      }
+      const group = findConnectedGroup(board, r, c);
+      for (const p of group) {
+        visited[p.row * cols + p.col] = 1;
+      }
+      if (group.length >= 2 && group.length > best.length) {
+        best = group;
+      }
+    }
+  }
+
+  return best;
+}

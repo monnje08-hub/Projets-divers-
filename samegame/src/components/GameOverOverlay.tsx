@@ -7,6 +7,8 @@ interface GameOverOverlayProps {
   remainingBalls: number;
   colorCount: ColorCount;
   boardLayout: BoardLayout;
+  isFuturistic: boolean;
+  maxCombo: number;
   isBoardCleared: boolean;
   highScoreRank: number | null;
   initialPlayerName: string;
@@ -24,6 +26,8 @@ export function GameOverOverlay({
   remainingBalls,
   colorCount,
   boardLayout,
+  isFuturistic,
+  maxCombo,
   isBoardCleared,
   highScoreRank,
   initialPlayerName,
@@ -36,7 +40,7 @@ export function GameOverOverlay({
   const [nameInput, setNameInput] = useState(initialPlayerName);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  const modeSummary = `${colorCount}c · ${
+  const modeSummary = `${isFuturistic ? 'Futuriste 3D · ' : ''}${colorCount}c · ${
     boardLayout === 'portrait' ? 'Vertical 10×20' : 'Horizontal 20×10'
   }`;
 
@@ -73,6 +77,12 @@ export function GameOverOverlay({
             <span className="pill-badge">
               {remainingBalls}{' '}
               {remainingBalls > 1 ? 'billes restantes' : 'bille restante'}
+            </span>
+          )}
+
+          {isFuturistic && maxCombo >= 2 && (
+            <span className="pill-badge is-accent">
+              Combo max ×{maxCombo}
             </span>
           )}
 

@@ -132,4 +132,35 @@ describe('storage - per-mode Top 10 leaderboards & player names', () => {
     expect(getScoresForMode(afterClear, 3, 'landscape')).toHaveLength(0);
     expect(getScoresForMode(afterClear, 4, 'landscape')).toHaveLength(1);
   });
+
+  it('separates Futuristic 3D combo scores from Classic Psion leaderboards', () => {
+    recordHighScore({
+      id: 'c1',
+      score: 600,
+      dateIso: '2026-12-19T12:00:00.000Z',
+      clearedBoard: false,
+      colorCount: 4,
+      remainingBalls: 5,
+      layout: 'portrait',
+      variant: 'classic',
+      playerName: 'Éric',
+    });
+    const { boards } = recordHighScore({
+      id: 'f1',
+      score: 1450,
+      dateIso: '2026-12-19T12:05:00.000Z',
+      clearedBoard: false,
+      colorCount: 4,
+      remainingBalls: 2,
+      layout: 'portrait',
+      variant: 'futuristic',
+      maxCombo: 4,
+      playerName: 'Éric',
+    });
+
+    expect(getScoresForMode(boards, 4, 'portrait', 'classic')).toHaveLength(1);
+    expect(getScoresForMode(boards, 4, 'portrait', 'classic')[0].score).toBe(600);
+    expect(getScoresForMode(boards, 4, 'portrait', 'futuristic')).toHaveLength(1);
+    expect(getScoresForMode(boards, 4, 'portrait', 'futuristic')[0].maxCombo).toBe(4);
+  });
 });

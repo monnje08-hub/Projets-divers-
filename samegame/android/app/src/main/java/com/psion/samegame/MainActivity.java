@@ -19,6 +19,7 @@ public class MainActivity extends BridgeActivity {
     private static final int DARK_CHASSIS = Color.parseColor("#121315");
     private static final int RETRO_CHASSIS = Color.parseColor("#C6C4B2");
     private static final int RETRO_SAGE_CHASSIS = Color.parseColor("#8BA490");
+    private static final int FUTURISTIC_CHASSIS = Color.parseColor("#070B14");
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -64,9 +65,11 @@ public class MainActivity extends BridgeActivity {
     @SuppressWarnings("deprecation")
     private void applySystemBars(String mode) {
         Window window = getWindow();
-        boolean isDark = "dark".equals(mode);
+        boolean isDark = "dark".equals(mode) || "futuristic".equals(mode);
         int barColor;
-        if ("dark".equals(mode)) {
+        if ("futuristic".equals(mode)) {
+            barColor = FUTURISTIC_CHASSIS;
+        } else if ("dark".equals(mode)) {
             barColor = DARK_CHASSIS;
         } else if ("retro-sage".equals(mode)) {
             barColor = RETRO_SAGE_CHASSIS;

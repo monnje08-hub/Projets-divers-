@@ -12,6 +12,7 @@ import type { BoardLayout, ColorCount, ColorId } from '../engine/gameEngine';
 interface SelectionPreview {
   readonly count: number;
   readonly points: number;
+  readonly comboBonus: number;
   readonly color: ColorId;
 }
 
@@ -23,12 +24,17 @@ interface SidebarProps {
   boardLayout: BoardLayout;
   palette: readonly BallPaletteEntry[];
   isRetro: boolean;
+  isFuturistic: boolean;
   retroColorMode: RetroColorMode;
   retroLcdTint: RetroLcdTint;
   selection: SelectionPreview | null;
+  comboStreak: number;
+  comboTimerKey: number;
+  comboWindowMs: number;
   canUndo: boolean;
   isGameOver: boolean;
   isBoardCleared: boolean;
+  onHint: () => void;
   onNewGame: () => void;
   onUndo: () => void;
   onOpenHighScores: () => void;
@@ -52,12 +58,17 @@ export function Sidebar({
   boardLayout,
   palette,
   isRetro,
+  isFuturistic,
   retroColorMode,
   retroLcdTint,
   selection,
+  comboStreak,
+  comboTimerKey,
+  comboWindowMs,
   canUndo,
   isGameOver,
   isBoardCleared,
+  onHint,
   onNewGame,
   onUndo,
   onOpenHighScores,
@@ -79,42 +90,80 @@ export function Sidebar({
             <h1 className="brand-title">SameGame</h1>
             <span
               className="brand-meta"
-              title={`${colorCount} couleurs · ${boardLayout === 'portrait' ? '10×20' : '20×10'}`}
+              title={`${colorCount} couleurs · ${boardLayout === 'portrait' ? '10×20' : '20×10'}${isFuturistic ? ' · 3D' : ''}`}
             >
               {colorCount}c · {boardLayout === 'portrait' ? '10×20' : '20×10'}
+              {isFuturistic ? ' · 3D' : ''}
             </span>
           </div>
-          <button
-            id="btn-options"
-            type="button"
-            className="icon-btn"
-            onClick={onOpenOptions}
-            aria-label="Options"
-            title="Options"
-          >
-            <svg
-              width="17"
-              height="17"
-              viewBox="0 0 24 24"
-              fill="none"
-              stroke="currentColor"
-              strokeWidth="1.9"
-              strokeLinecap="round"
-              strokeLinejoin="round"
-              aria-hidden="true"
+          <div className="brand-actions">
+            {isFuturistic && !isGameOver && (
+              <button
+                id="btn-hint"
+                type="button"
+                className="icon-btn"
+                onClick={onHint}
+                aria-label="Indice : plus grand groupe"
+                title="Indice (plus grand groupe)"
+              >
+                <svg
+                  width="16"
+                  height="16"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  strokeWidth="1.9"
+                  strokeLinecap="round"
+                  strokeLinejoin="round"
+                  aria-hidden="true"
+                >
+                  <path d="M12 2L14.6 8.6L21 9.4L16.2 13.8L17.6 20.2L12 16.9L6.4 20.2L7.8 13.8L3 9.4L9.4 8.6L12 2Z" />
+                </svg>
+              </button>
+            )}
+            <button
+              id="btn-options"
+              type="button"
+              className="icon-btn"
+              onClick={onOpenOptions}
+              aria-label="Options"
+              title="Options"
             >
-              <line x1="4" y1="7" x2="20" y2="7" />
-              <circle cx="9" cy="7" r="2.2" fill="var(--btn-bg)" />
-              <line x1="4" y1="12" x2="20" y2="12" />
-              <circle cx="15.5" cy="12" r="2.2" fill="var(--btn-bg)" />
-              <line x1="4" y1="17" x2="20" y2="17" />
-              <circle cx="10.5" cy="17" r="2.2" fill="var(--btn-bg)" />
-            </svg>
-          </button>
+              <svg
+                width="17"
+                height="17"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                strokeWidth="1.9"
+                strokeLinecap="round"
+                strokeLinejoin="round"
+                aria-hidden="true"
+              >
+                <line x1="4" y1="7" x2="20" y2="7" />
+                <circle cx="9" cy="7" r="2.2" fill="var(--btn-bg)" />
+                <line x1="4" y1="12" x2="20" y2="12" />
+                <circle cx="15.5" cy="12" r="2.2" fill="var(--btn-bg)" />
+                <line x1="4" y1="17" x2="20" y2="17" />
+                <circle cx="10.5" cy="17" r="2.2" fill="var(--btn-bg)" />
+              </svg>
+            </button>
+          </div>
         </div>
 
         <div className="score-panel" aria-live="polite">
-          <span className="panel-label">Score</span>
+          <div className="score-label-row">
+            <span className="panel-label">Score</span>
+            {isFuturistic && comboStreak >= 2 && !isGameOver && (
+              <span
+                key={`combo-${comboTimerKey}`}
+                id="combo-badge"
+                className="combo-badge"
+              >
+                COMBO ×{comboStreak}
+              </span>
+            )}
+          </div>
           <div className="score-value-row">
             <span id="score-display" className="score-value">
               {numberFormatter.format(score)}
@@ -125,6 +174,19 @@ export function Sidebar({
               </span>
             )}
           </div>
+          {isFuturistic && comboStreak >= 2 && !isGameOver && (
+            <div className="combo-bar-track" aria-hidden="true">
+              <div
+                key={`bar-${comboTimerKey}`}
+                className="combo-bar-fill"
+                style={
+                  {
+                    '--combo-duration': `${comboWindowMs}ms`,
+                  } as React.CSSProperties
+                }
+              />
+            </div>
+          )}
         </div>
 
         <div
@@ -140,12 +202,17 @@ export function Sidebar({
                   style={{ backgroundColor: selectionDotColor }}
                 />
                 <span>
-                  {selection.count} billes · +{numberFormatter.format(selection.points)}{' '}
-                  {selection.points > 1 ? 'pts' : 'pt'}
+                  {selection.count} billes · +
+                  {numberFormatter.format(
+                    selection.points + selection.comboBonus,
+                  )}{' '}
+                  {selection.points + selection.comboBonus > 1 ? 'pts' : 'pt'}
                 </span>
               </div>
               <div className="status-readout-sub">
-                Touchez à nouveau pour valider
+                {selection.comboBonus > 0
+                  ? `Dont +${selection.comboBonus} combo (×${Math.min(5, comboStreak + 1)})`
+                  : 'Touchez à nouveau pour valider'}
               </div>
             </>
           ) : isGameOver ? (

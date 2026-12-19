@@ -10,8 +10,9 @@ import type {
 import type { Board, BoardLayout, ColorCount } from './gameEngine';
 
 export type TapMode = 'two-tap' | 'one-tap';
-export type ThemeMode = 'light' | 'dark' | 'retro';
+export type ThemeMode = 'light' | 'dark' | 'retro' | 'futuristic';
 export type OrientationMode = 'landscape' | 'portrait' | 'auto';
+export type ScoreVariant = 'classic' | 'futuristic';
 
 export interface GameSettings {
   colorCount: ColorCount;
@@ -25,7 +26,9 @@ export interface GameSettings {
   retroLcdTint: RetroLcdTint;
 }
 
-export type ScoreBucketKey = `${ColorCount}_${BoardLayout}`;
+export type ScoreBucketKey =
+  | `${ColorCount}_${BoardLayout}`
+  | `f_${ColorCount}_${BoardLayout}`;
 
 export interface HighScoreEntry {
   id: string;
@@ -36,6 +39,8 @@ export interface HighScoreEntry {
   colorCount: ColorCount;
   remainingBalls: number;
   layout: BoardLayout;
+  variant?: ScoreVariant;
+  maxCombo?: number;
 }
 
 export type HighScoreBoardMap = Partial<Record<ScoreBucketKey, HighScoreEntry[]>>;
@@ -56,6 +61,8 @@ export interface SavedGameState {
   isGameOver: boolean;
   isBoardCleared: boolean;
   history: HistorySnapshot[];
+  variant?: ScoreVariant;
+  maxCombo?: number;
 }
 
 export const DEFAULT_PLAYER_NAME = 'Anonyme';
@@ -86,8 +93,11 @@ const MAX_HIGH_SCORES = 10;
 export function getScoreBucketKey(
   colorCount: ColorCount,
   layout: BoardLayout,
+  variant: ScoreVariant = 'classic',
 ): ScoreBucketKey {
-  return `${colorCount}_${layout}`;
+  return variant === 'futuristic'
+    ? `f_${colorCount}_${layout}`
+    : `${colorCount}_${layout}`;
 }
 
 export function sanitizePlayerName(raw: string): string {
@@ -172,6 +182,8 @@ function normalizeScoreEntry(raw: unknown): HighScoreEntry | null {
     remainingBalls:
       typeof item.remainingBalls === 'number' ? item.remainingBalls : 0,
     layout: isValidLayout(item.layout) ? item.layout : 'landscape',
+    variant: item.variant === 'futuristic' ? 'futuristic' : 'classic',
+    maxCombo: typeof item.maxCombo === 'number' ? item.maxCombo : undefined,
   };
 }
 
@@ -228,7 +240,8 @@ export function loadSettings(): GameSettings {
       theme:
         parsed.theme === 'dark' ||
         parsed.theme === 'light' ||
-        parsed.theme === 'retro'
+        parsed.theme === 'retro' ||
+        parsed.theme === 'futuristic'
           ? parsed.theme
           : DEFAULT_SETTINGS.theme,
       soundEnabled:
@@ -266,7 +279,7 @@ export function saveSettings(settings: GameSettings): void {
 }
 
 /**
- * Loads all per-mode Top 10 leaderboards (separated by 3/4/5 colors x landscape/portrait).
+ * Loads all per-mode Top 10 leaderboards (separated by classic/futuristic x 3/4/5 colors x landscape/portrait).
  * Automatically migrates any legacy v1 flat score list into its respective buckets.
  */
 export function loadHighScoreBoards(): HighScoreBoardMap {
@@ -276,17 +289,19 @@ export function loadHighScoreBoards(): HighScoreBoardMap {
       const parsed = JSON.parse(rawV2) as Record<string, unknown>;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const result: HighScoreBoardMap = {};
-        for (const colorCount of [3, 4, 5] as const) {
-          for (const layout of ['landscape', 'portrait'] as const) {
-            const key = getScoreBucketKey(colorCount, layout);
-            const list = parsed[key];
-            if (Array.isArray(list)) {
-              const cleaned = list
-                .map(normalizeScoreEntry)
-                .filter((e): e is HighScoreEntry => e !== null)
-                .map((e) => ({ ...e, colorCount, layout }));
-              if (cleaned.length > 0) {
-                result[key] = sortAndTrimScores(cleaned);
+        for (const variant of ['classic', 'futuristic'] as const) {
+          for (const colorCount of [3, 4, 5] as const) {
+            for (const layout of ['landscape', 'portrait'] as const) {
+              const key = getScoreBucketKey(colorCount, layout, variant);
+              const list = parsed[key];
+              if (Array.isArray(list)) {
+                const cleaned = list
+                  .map(normalizeScoreEntry)
+                  .filter((e): e is HighScoreEntry => e !== null)
+                  .map((e) => ({ ...e, colorCount, layout, variant }));
+                if (cleaned.length > 0) {
+                  result[key] = sortAndTrimScores(cleaned);
+                }
               }
             }
           }
@@ -305,9 +320,9 @@ export function loadHighScoreBoards(): HighScoreBoardMap {
     for (const rawItem of parsedV1) {
       const entry = normalizeScoreEntry(rawItem);
       if (!entry) continue;
-      const key = getScoreBucketKey(entry.colorCount, entry.layout);
+      const key = getScoreBucketKey(entry.colorCount, entry.layout, 'classic');
       const bucket = migrated[key] ?? [];
-      bucket.push(entry);
+      bucket.push({ ...entry, variant: 'classic' });
       migrated[key] = bucket;
     }
 
@@ -326,23 +341,26 @@ export function getScoresForMode(
   boards: HighScoreBoardMap,
   colorCount: ColorCount,
   layout: BoardLayout,
+  variant: ScoreVariant = 'classic',
 ): HighScoreEntry[] {
-  return boards[getScoreBucketKey(colorCount, layout)] ?? [];
+  return boards[getScoreBucketKey(colorCount, layout, variant)] ?? [];
 }
 
 /**
  * Records a completed game into the Top 10 leaderboard of its exact
- * (colorCount, layout) mode and returns the updated map + rank (1..10 or null).
+ * (variant, colorCount, layout) mode and returns the updated map + rank (1..10 or null).
  */
 export function recordHighScore(
   entry: Omit<HighScoreEntry, 'playerName'> & { playerName?: string },
 ): { boards: HighScoreBoardMap; rank: number | null } {
   const boards = loadHighScoreBoards();
-  const key = getScoreBucketKey(entry.colorCount, entry.layout);
+  const variant: ScoreVariant = entry.variant ?? 'classic';
+  const key = getScoreBucketKey(entry.colorCount, entry.layout, variant);
   const existing = (boards[key] ?? []).filter((s) => s.id !== entry.id);
 
   const normalized: HighScoreEntry = {
     ...entry,
+    variant,
     playerName: sanitizePlayerName(entry.playerName ?? ''),
   };
 
@@ -361,16 +379,17 @@ export function recordHighScore(
 }
 
 /**
- * Updates the player name on an existing Top 10 entry in its (colorCount, layout) bucket.
+ * Updates the player name on an existing Top 10 entry in its bucket.
  */
 export function updateHighScorePlayerName(
   entryId: string,
   colorCount: ColorCount,
   layout: BoardLayout,
   playerName: string,
+  variant: ScoreVariant = 'classic',
 ): HighScoreBoardMap {
   const boards = loadHighScoreBoards();
-  const key = getScoreBucketKey(colorCount, layout);
+  const key = getScoreBucketKey(colorCount, layout, variant);
   const bucket = boards[key];
   if (!bucket) return boards;
 
@@ -390,14 +409,15 @@ export function updateHighScorePlayerName(
 }
 
 /**
- * Clears only the Top 10 scores for the specified (colorCount, layout) mode.
+ * Clears only the Top 10 scores for the specified mode bucket.
  */
 export function clearHighScoresForMode(
   colorCount: ColorCount,
   layout: BoardLayout,
+  variant: ScoreVariant = 'classic',
 ): HighScoreBoardMap {
   const boards = loadHighScoreBoards();
-  const key = getScoreBucketKey(colorCount, layout);
+  const key = getScoreBucketKey(colorCount, layout, variant);
   const updated: HighScoreBoardMap = { ...boards };
   delete updated[key];
   persistScoreMap(updated);
@@ -442,6 +462,9 @@ export function loadSavedGame(): SavedGameState | null {
       isGameOver: parsed.isGameOver,
       isBoardCleared: parsed.isBoardCleared,
       history: validHistory,
+      variant:
+        parsed.variant === 'futuristic' ? 'futuristic' : 'classic',
+      maxCombo: typeof parsed.maxCombo === 'number' ? parsed.maxCombo : 0,
     };
   } catch {
     return null;

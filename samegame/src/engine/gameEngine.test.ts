@@ -9,6 +9,7 @@ import {
   createBoard,
   executeMove,
   findConnectedGroup,
+  findLargestGroup,
   hasValidMoves,
   shiftEmptyColumnsLeft,
   type Board,
@@ -198,5 +199,15 @@ describe('gameEngine - Psion Revo SameGame rules', () => {
     expect(finalRes).not.toBeNull();
     expect(finalRes!.isBoardCleared).toBe(true);
     expect(finalRes!.bonusPoints).toBe(CLEAR_BOARD_BONUS);
+  });
+
+  it('finds the largest valid connected group for the hint helper', () => {
+    const board = makeBoardFromPattern([
+      '00..111',
+      '23..1..',
+    ]);
+    const largest = findLargestGroup(board);
+    expect(largest).toHaveLength(4);
+    expect(board[largest[0].row][largest[0].col]?.color).toBe(1);
   });
 });

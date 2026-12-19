@@ -3,14 +3,20 @@ import type { BoardLayout, ColorCount } from '../engine/gameEngine';
 import {
   getScoresForMode,
   type HighScoreBoardMap,
+  type ScoreVariant,
 } from '../engine/storage';
 
 interface HighScoresModalProps {
   boards: HighScoreBoardMap;
   initialColorCount: ColorCount;
   initialLayout: BoardLayout;
+  initialVariant: ScoreVariant;
   onClose: () => void;
-  onClearMode: (colorCount: ColorCount, layout: BoardLayout) => void;
+  onClearMode: (
+    colorCount: ColorCount,
+    layout: BoardLayout,
+    variant: ScoreVariant,
+  ) => void;
 }
 
 const numberFormatter = new Intl.NumberFormat('fr-FR');
@@ -24,16 +30,29 @@ export function HighScoresModal({
   boards,
   initialColorCount,
   initialLayout,
+  initialVariant,
   onClose,
   onClearMode,
 }: HighScoresModalProps) {
+  const [selectedVariant, setSelectedVariant] =
+    useState<ScoreVariant>(initialVariant);
   const [selectedColorCount, setSelectedColorCount] =
     useState<ColorCount>(initialColorCount);
   const [selectedLayout, setSelectedLayout] =
     useState<BoardLayout>(initialLayout);
   const [confirmClear, setConfirmClear] = useState(false);
 
-  const scores = getScoresForMode(boards, selectedColorCount, selectedLayout);
+  const scores = getScoresForMode(
+    boards,
+    selectedColorCount,
+    selectedLayout,
+    selectedVariant,
+  );
+
+  const handleSelectVariant = (variant: ScoreVariant) => {
+    setSelectedVariant(variant);
+    setConfirmClear(false);
+  };
 
   const handleSelectColorCount = (count: ColorCount) => {
     setSelectedColorCount(count);
@@ -45,7 +64,7 @@ export function HighScoresModal({
     setConfirmClear(false);
   };
 
-  const modeLabel = `${selectedColorCount} couleurs · ${
+  const modeLabel = `${selectedVariant === 'futuristic' ? 'Futuriste 3D · ' : ''}${selectedColorCount} couleurs · ${
     selectedLayout === 'portrait' ? 'Vertical (10×20)' : 'Horizontal (20×10)'
   }`;
 
@@ -84,33 +103,33 @@ export function HighScoresModal({
         </div>
 
         <div className="modal-body">
-          {/* Per-mode leaderboard filters: 3/4/5 colors x Horizontal/Vertical */}
+          {/* Classic vs Futuristic leaderboard separation */}
           <div className="scores-filters">
             <div
               className="segmented-control"
               role="tablist"
-              aria-label="Filtrer par nombre de couleurs"
+              aria-label="Filtrer par variante de jeu"
             >
-              {([3, 4, 5] as const).map((count) => {
-                const countEntries = getScoresForMode(
-                  boards,
-                  count,
-                  selectedLayout,
-                ).length;
-                return (
-                  <button
-                    key={count}
-                    id={`scores-tab-color-${count}`}
-                    type="button"
-                    role="tab"
-                    aria-selected={selectedColorCount === count}
-                    className={`segmented-btn ${selectedColorCount === count ? 'is-active' : ''}`}
-                    onClick={() => handleSelectColorCount(count)}
-                  >
-                    {count} coul.{countEntries > 0 ? ` (${countEntries})` : ''}
-                  </button>
-                );
-              })}
+              <button
+                id="scores-tab-classic"
+                type="button"
+                role="tab"
+                aria-selected={selectedVariant === 'classic'}
+                className={`segmented-btn ${selectedVariant === 'classic' ? 'is-active' : ''}`}
+                onClick={() => handleSelectVariant('classic')}
+              >
+                Classique
+              </button>
+              <button
+                id="scores-tab-futuristic"
+                type="button"
+                role="tab"
+                aria-selected={selectedVariant === 'futuristic'}
+                className={`segmented-btn ${selectedVariant === 'futuristic' ? 'is-active' : ''}`}
+                onClick={() => handleSelectVariant('futuristic')}
+              >
+                Futuriste 3D
+              </button>
             </div>
 
             <div
@@ -126,7 +145,7 @@ export function HighScoresModal({
                 className={`segmented-btn ${selectedLayout === 'landscape' ? 'is-active' : ''}`}
                 onClick={() => handleSelectLayout('landscape')}
               >
-                Horizontal 20×10
+                20×10
               </button>
               <button
                 id="scores-tab-portrait"
@@ -136,8 +155,36 @@ export function HighScoresModal({
                 className={`segmented-btn ${selectedLayout === 'portrait' ? 'is-active' : ''}`}
                 onClick={() => handleSelectLayout('portrait')}
               >
-                Vertical 10×20
+                10×20
               </button>
+            </div>
+
+            <div
+              className="segmented-control"
+              role="tablist"
+              aria-label="Filtrer par nombre de couleurs"
+            >
+              {([3, 4, 5] as const).map((count) => {
+                const countEntries = getScoresForMode(
+                  boards,
+                  count,
+                  selectedLayout,
+                  selectedVariant,
+                ).length;
+                return (
+                  <button
+                    key={count}
+                    id={`scores-tab-color-${count}`}
+                    type="button"
+                    role="tab"
+                    aria-selected={selectedColorCount === count}
+                    className={`segmented-btn ${selectedColorCount === count ? 'is-active' : ''}`}
+                    onClick={() => handleSelectColorCount(count)}
+                  >
+                    {count} coul.{countEntries > 0 ? ` (${countEntries})` : ''}
+                  </button>
+                );
+              })}
             </div>
           </div>
 
@@ -173,6 +220,16 @@ export function HighScoresModal({
                           Vidé
                         </span>
                       )}
+                      {selectedVariant === 'futuristic' &&
+                        entry.maxCombo &&
+                        entry.maxCombo >= 2 && (
+                          <span
+                            className="score-tag"
+                            style={{ marginLeft: 5 }}
+                          >
+                            ×{entry.maxCombo}
+                          </span>
+                        )}
                     </td>
                     <td className="score-num">
                       {numberFormatter.format(entry.score)}
@@ -197,7 +254,11 @@ export function HighScoresModal({
                     type="button"
                     className="text-danger-btn"
                     onClick={() => {
-                      onClearMode(selectedColorCount, selectedLayout);
+                      onClearMode(
+                        selectedColorCount,
+                        selectedLayout,
+                        selectedVariant,
+                      );
                       setConfirmClear(false);
                     }}
                   >
