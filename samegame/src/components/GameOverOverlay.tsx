@@ -134,9 +134,9 @@ export function GameOverOverlay({
 
         <div className="gameover-actions">
           <button
+            id="btn-gameover-new"
             type="button"
-            className="tactile-btn is-primary"
-            style={{ minHeight: 36 }}
+            className="tactile-btn is-primary gameover-primary-btn"
             onClick={() => {
               if (highScoreRank !== null) {
                 onSavePlayerName(nameInput);
@@ -146,30 +146,32 @@ export function GameOverOverlay({
           >
             Nouvelle partie
           </button>
-          {canUndo && (
+          <div className="gameover-secondary-actions">
+            {canUndo && (
+              <button
+                id="btn-gameover-undo"
+                type="button"
+                className="tactile-btn gameover-sec-btn"
+                onClick={onUndo}
+              >
+                Annuler
+              </button>
+            )}
             <button
+              id="btn-gameover-grid"
               type="button"
-              className="tactile-btn"
-              style={{ width: 'auto', minHeight: 36, padding: '6px 12px' }}
-              onClick={onUndo}
+              className="tactile-btn gameover-sec-btn"
+              onClick={() => {
+                if (highScoreRank !== null) {
+                  onSavePlayerName(nameInput);
+                }
+                onDismiss();
+              }}
+              title="Inspecter la grille finale"
             >
-              Annuler
+              Grille
             </button>
-          )}
-          <button
-            type="button"
-            className="tactile-btn"
-            style={{ width: 'auto', minHeight: 36, padding: '6px 12px' }}
-            onClick={() => {
-              if (highScoreRank !== null) {
-                onSavePlayerName(nameInput);
-              }
-              onDismiss();
-            }}
-            title="Inspecter la grille finale"
-          >
-            Grille
-          </button>
+          </div>
         </div>
       </div>
     </div>

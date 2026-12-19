@@ -1280,16 +1280,18 @@ textarea {
 }
 
 .gameover-card {
-  width: min(340px, 92%);
+  width: min(340px, 100%);
+  max-width: 100%;
   background-color: var(--modal-bg);
   border: 1px solid var(--modal-border);
   border-radius: 10px;
   box-shadow: var(--modal-shadow);
-  padding: 18px 20px;
+  padding: 18px 18px;
   display: flex;
   flex-direction: column;
   gap: 12px;
   text-align: center;
+  overflow: hidden;
   animation: card-rise 160ms cubic-bezier(0.22, 1, 0.36, 1);
 }
 
@@ -1371,8 +1373,28 @@ textarea {
 
 .gameover-actions {
   display: flex;
-  gap: 8px;
+  flex-direction: column;
+  gap: 7px;
   margin-top: 2px;
+  width: 100%;
+}
+
+.gameover-primary-btn {
+  width: 100%;
+  min-height: 40px;
+}
+
+.gameover-secondary-actions {
+  display: flex;
+  gap: 7px;
+  width: 100%;
+}
+
+.gameover-sec-btn {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 36px;
+  padding: 6px 10px;
 }
 
 /* ==========================================================================

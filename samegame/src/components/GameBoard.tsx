@@ -405,10 +405,10 @@ export function GameBoard({
               </div>
             ))}
         </div>
-
-        {/* Optional game-over overlay inside the board frame */}
-        {children}
       </div>
+
+      {/* Optional game-over overlay spans the full board zone instead of clipping inside narrow 10x20 frames */}
+      {children}
     </main>
   );
 }
