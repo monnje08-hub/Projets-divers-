@@ -7,12 +7,19 @@ import type {
   RetroColorMode,
   RetroLcdTint,
 } from '../constants/retroSprites';
-import type { Board, BoardLayout, ColorCount } from './gameEngine';
+import {
+  INFINITE_DEFAULT_DURATION_SEC,
+  INFINITE_MAX_DURATION_SEC,
+  INFINITE_MIN_DURATION_SEC,
+  type Board,
+  type BoardLayout,
+  type ColorCount,
+} from './gameEngine';
 
 export type TapMode = 'two-tap' | 'one-tap';
-export type ThemeMode = 'light' | 'dark' | 'retro' | 'futuristic';
+export type ThemeMode = 'light' | 'dark' | 'retro' | 'futuristic' | 'infinite';
 export type OrientationMode = 'landscape' | 'portrait' | 'auto';
-export type ScoreVariant = 'classic' | 'futuristic';
+export type ScoreVariant = 'classic' | 'futuristic' | 'infinite';
 
 export interface GameSettings {
   colorCount: ColorCount;
@@ -24,11 +31,13 @@ export interface GameSettings {
   customColors: CustomColorsTuple;
   retroColorMode: RetroColorMode;
   retroLcdTint: RetroLcdTint;
+  infiniteDurationSec: number;
 }
 
 export type ScoreBucketKey =
   | `${ColorCount}_${BoardLayout}`
-  | `f_${ColorCount}_${BoardLayout}`;
+  | `f_${ColorCount}_${BoardLayout}`
+  | `i_${ColorCount}_${BoardLayout}`;
 
 export interface HighScoreEntry {
   id: string;
@@ -41,6 +50,7 @@ export interface HighScoreEntry {
   layout: BoardLayout;
   variant?: ScoreVariant;
   maxCombo?: number;
+  durationSec?: number;
 }
 
 export type HighScoreBoardMap = Partial<Record<ScoreBucketKey, HighScoreEntry[]>>;
@@ -63,10 +73,23 @@ export interface SavedGameState {
   history: HistorySnapshot[];
   variant?: ScoreVariant;
   maxCombo?: number;
+  durationSec?: number;
+  timeLeftSec?: number;
 }
 
 export const DEFAULT_PLAYER_NAME = 'Anonyme';
 export const MAX_PLAYER_NAME_LENGTH = 18;
+
+export function clampInfiniteDuration(seconds: unknown): number {
+  if (typeof seconds !== 'number' || !Number.isFinite(seconds)) {
+    return INFINITE_DEFAULT_DURATION_SEC;
+  }
+  const rounded = Math.round(seconds);
+  return Math.max(
+    INFINITE_MIN_DURATION_SEC,
+    Math.min(INFINITE_MAX_DURATION_SEC, rounded),
+  );
+}
 
 export const DEFAULT_SETTINGS: GameSettings = {
   colorCount: 4,
@@ -78,6 +101,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   customColors: [...DEFAULT_CUSTOM_COLORS],
   retroColorMode: 'grayscale',
   retroLcdTint: 'neutral',
+  infiniteDurationSec: INFINITE_DEFAULT_DURATION_SEC,
 };
 
 const KEYS = {
@@ -95,6 +119,9 @@ export function getScoreBucketKey(
   layout: BoardLayout,
   variant: ScoreVariant = 'classic',
 ): ScoreBucketKey {
+  if (variant === 'infinite') {
+    return `i_${colorCount}_${layout}`;
+  }
   return variant === 'futuristic'
     ? `f_${colorCount}_${layout}`
     : `${colorCount}_${layout}`;
@@ -182,8 +209,15 @@ function normalizeScoreEntry(raw: unknown): HighScoreEntry | null {
     remainingBalls:
       typeof item.remainingBalls === 'number' ? item.remainingBalls : 0,
     layout: isValidLayout(item.layout) ? item.layout : 'landscape',
-    variant: item.variant === 'futuristic' ? 'futuristic' : 'classic',
+    variant:
+      item.variant === 'infinite'
+        ? 'infinite'
+        : item.variant === 'futuristic'
+          ? 'futuristic'
+          : 'classic',
     maxCombo: typeof item.maxCombo === 'number' ? item.maxCombo : undefined,
+    durationSec:
+      typeof item.durationSec === 'number' ? item.durationSec : undefined,
   };
 }
 
@@ -241,7 +275,8 @@ export function loadSettings(): GameSettings {
         parsed.theme === 'dark' ||
         parsed.theme === 'light' ||
         parsed.theme === 'retro' ||
-        parsed.theme === 'futuristic'
+        parsed.theme === 'futuristic' ||
+        parsed.theme === 'infinite'
           ? parsed.theme
           : DEFAULT_SETTINGS.theme,
       soundEnabled:
@@ -264,6 +299,7 @@ export function loadSettings(): GameSettings {
         parsed.retroLcdTint === 'sage' || parsed.retroLcdTint === 'neutral'
           ? parsed.retroLcdTint
           : DEFAULT_SETTINGS.retroLcdTint,
+      infiniteDurationSec: clampInfiniteDuration(parsed.infiniteDurationSec),
     };
   } catch {
     return { ...DEFAULT_SETTINGS, customColors: [...DEFAULT_CUSTOM_COLORS] };
@@ -279,7 +315,7 @@ export function saveSettings(settings: GameSettings): void {
 }
 
 /**
- * Loads all per-mode Top 10 leaderboards (separated by classic/futuristic x 3/4/5 colors x landscape/portrait).
+ * Loads all per-mode Top 10 leaderboards (separated by classic/futuristic/infinite x 3/4/5 colors x landscape/portrait).
  * Automatically migrates any legacy v1 flat score list into its respective buckets.
  */
 export function loadHighScoreBoards(): HighScoreBoardMap {
@@ -289,7 +325,7 @@ export function loadHighScoreBoards(): HighScoreBoardMap {
       const parsed = JSON.parse(rawV2) as Record<string, unknown>;
       if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
         const result: HighScoreBoardMap = {};
-        for (const variant of ['classic', 'futuristic'] as const) {
+        for (const variant of ['classic', 'futuristic', 'infinite'] as const) {
           for (const colorCount of [3, 4, 5] as const) {
             for (const layout of ['landscape', 'portrait'] as const) {
               const key = getScoreBucketKey(colorCount, layout, variant);
@@ -463,8 +499,20 @@ export function loadSavedGame(): SavedGameState | null {
       isBoardCleared: parsed.isBoardCleared,
       history: validHistory,
       variant:
-        parsed.variant === 'futuristic' ? 'futuristic' : 'classic',
+        parsed.variant === 'infinite'
+          ? 'infinite'
+          : parsed.variant === 'futuristic'
+            ? 'futuristic'
+            : 'classic',
       maxCombo: typeof parsed.maxCombo === 'number' ? parsed.maxCombo : 0,
+      durationSec:
+        typeof parsed.durationSec === 'number'
+          ? clampInfiniteDuration(parsed.durationSec)
+          : undefined,
+      timeLeftSec:
+        typeof parsed.timeLeftSec === 'number' && parsed.timeLeftSec >= 0
+          ? parsed.timeLeftSec
+          : undefined,
     };
   } catch {
     return null;

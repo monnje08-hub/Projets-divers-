@@ -7,13 +7,20 @@ import type {
   RetroColorMode,
   RetroLcdTint,
 } from '../constants/retroSprites';
-import type { BoardLayout, ColorCount, ColorId } from '../engine/gameEngine';
+import {
+  SPECIAL_BALL_META,
+  type BoardLayout,
+  type ColorCount,
+  type ColorId,
+  type SpecialBallType,
+} from '../engine/gameEngine';
 
 interface SelectionPreview {
   readonly count: number;
   readonly points: number;
   readonly comboBonus: number;
   readonly color: ColorId;
+  readonly special?: SpecialBallType;
 }
 
 interface SidebarProps {
@@ -25,6 +32,9 @@ interface SidebarProps {
   palette: readonly BallPaletteEntry[];
   isRetro: boolean;
   isFuturistic: boolean;
+  isInfinite: boolean;
+  timeLeftSec: number | null;
+  timerRunning: boolean;
   retroColorMode: RetroColorMode;
   retroLcdTint: RetroLcdTint;
   selection: SelectionPreview | null;
@@ -50,6 +60,13 @@ function getEpocShortDate(): string {
   return `${day} ${now.getDate()}`;
 }
 
+function formatCountdown(totalSec: number): string {
+  const clamped = Math.max(0, Math.ceil(totalSec));
+  const mins = Math.floor(clamped / 60);
+  const secs = clamped % 60;
+  return `${String(mins).padStart(2, '0')}:${String(secs).padStart(2, '0')}`;
+}
+
 export function Sidebar({
   score,
   lastDelta,
@@ -59,6 +76,9 @@ export function Sidebar({
   palette,
   isRetro,
   isFuturistic,
+  isInfinite,
+  timeLeftSec,
+  timerRunning,
   retroColorMode,
   retroLcdTint,
   selection,
@@ -79,8 +99,23 @@ export function Sidebar({
   const selectionDotColor = selection
     ? isRetro && retroColorMode === 'grayscale'
       ? retroSwatches[selection.color]
-      : palette[selection.color].hex
+      : selection.special
+        ? SPECIAL_BALL_META[selection.special].accent
+        : palette[selection.color].hex
     : undefined;
+
+  const comboActive = isFuturistic && comboStreak >= 2 && !isGameOver;
+  const comboTierClass =
+    comboStreak >= 10
+      ? 'is-tier-4'
+      : comboStreak >= 7
+        ? 'is-tier-3'
+        : comboStreak >= 4
+          ? 'is-tier-2'
+          : 'is-tier-1';
+
+  const isTimerUrgent =
+    isInfinite && timeLeftSec !== null && timeLeftSec <= 10 && !isGameOver;
 
   return (
     <aside className="sidebar" aria-label="Panneau de contrôle et score">
@@ -90,12 +125,27 @@ export function Sidebar({
             <h1 className="brand-title">SameGame</h1>
             <span
               className="brand-meta"
-              title={`${colorCount} couleurs · ${boardLayout === 'portrait' ? '10×20' : '20×10'}${isFuturistic ? ' · 3D' : ''}`}
+              title={`${colorCount} couleurs · ${boardLayout === 'portrait' ? '10×20' : '20×10'}${isInfinite ? ' · Infini' : isFuturistic ? ' · Vaporwave' : ''}`}
             >
               {colorCount}c · {boardLayout === 'portrait' ? '10×20' : '20×10'}
-              {isFuturistic ? ' · 3D' : ''}
+              {isInfinite ? ' · ∞' : isFuturistic ? ' · 3D' : ''}
             </span>
           </div>
+
+          {isInfinite && timeLeftSec !== null && (
+            <div
+              id="infinite-timer-badge"
+              className={`infinite-timer-pill ${isTimerUrgent ? 'is-urgent' : ''} ${
+                timerRunning ? 'is-running' : ''
+              }`}
+              aria-live="off"
+              title="Temps restant"
+            >
+              <span className="timer-dot" aria-hidden="true" />
+              <span>{formatCountdown(timeLeftSec)}</span>
+            </div>
+          )}
+
           <div className="brand-actions">
             {isFuturistic && !isGameOver && (
               <button
@@ -154,19 +204,11 @@ export function Sidebar({
         <div className="score-panel" aria-live="polite">
           <div className="score-label-row">
             <span className="panel-label">Score</span>
-            {isFuturistic && comboStreak >= 2 && !isGameOver && (
+            {comboActive && (
               <span
                 key={`combo-${comboTimerKey}`}
                 id="combo-badge"
-                className={`combo-badge ${
-                  comboStreak >= 10
-                    ? 'is-tier-4'
-                    : comboStreak >= 7
-                      ? 'is-tier-3'
-                      : comboStreak >= 4
-                        ? 'is-tier-2'
-                        : 'is-tier-1'
-                }`}
+                className={`combo-badge ${comboTierClass}`}
               >
                 COMBO ×{comboStreak}
               </span>
@@ -182,25 +224,23 @@ export function Sidebar({
               </span>
             )}
           </div>
-          {isFuturistic && comboStreak >= 2 && !isGameOver && (
-            <div className="combo-bar-track" aria-hidden="true">
-              <div
-                key={`bar-${comboTimerKey}`}
-                className={`combo-bar-fill ${
-                  comboStreak >= 10
-                    ? 'is-tier-4'
-                    : comboStreak >= 7
-                      ? 'is-tier-3'
-                      : comboStreak >= 4
-                        ? 'is-tier-2'
-                        : 'is-tier-1'
-                }`}
-                style={
-                  {
-                    '--combo-duration': `${comboWindowMs}ms`,
-                  } as React.CSSProperties
-                }
-              />
+          {/* Always mounted in Futuriste/Infini with fixed height so starting/ending a combo NEVER resizes the grid! */}
+          {isFuturistic && (
+            <div
+              className={`combo-bar-track ${comboActive ? 'is-active' : ''}`}
+              aria-hidden="true"
+            >
+              {comboActive && (
+                <div
+                  key={`bar-${comboTimerKey}`}
+                  className={`combo-bar-fill ${comboTierClass}`}
+                  style={
+                    {
+                      '--combo-duration': `${comboWindowMs}ms`,
+                    } as React.CSSProperties
+                  }
+                />
+              )}
             </div>
           )}
         </div>
@@ -218,30 +258,49 @@ export function Sidebar({
                   style={{ backgroundColor: selectionDotColor }}
                 />
                 <span>
-                  {selection.count} billes · +
-                  {numberFormatter.format(
-                    selection.points + selection.comboBonus,
-                  )}{' '}
-                  {selection.points + selection.comboBonus > 1 ? 'pts' : 'pt'}
+                  {selection.special
+                    ? SPECIAL_BALL_META[selection.special].label
+                    : `${selection.count} billes · +${numberFormatter.format(
+                        selection.points + selection.comboBonus,
+                      )} ${selection.points + selection.comboBonus > 1 ? 'pts' : 'pt'}`}
                 </span>
               </div>
               <div className="status-readout-sub">
-                {isFuturistic && selection.count >= 6
-                  ? `Réaction en chaîne${selection.comboBonus > 0 ? ` · ×${comboStreak + 1}` : ' !'}`
-                  : selection.comboBonus > 0
-                    ? `Dont +${selection.comboBonus} combo (×${comboStreak + 1})`
-                    : 'Touchez à nouveau pour valider'}
+                {selection.special
+                  ? SPECIAL_BALL_META[selection.special].shortDesc
+                  : isFuturistic && !isInfinite && selection.count >= 6
+                    ? `Réaction en chaîne${selection.comboBonus > 0 ? ` · ×${comboStreak + 1}` : ' !'}`
+                    : selection.comboBonus > 0
+                      ? `Dont +${selection.comboBonus} combo (×${comboStreak + 1})`
+                      : 'Touchez à nouveau pour valider'}
               </div>
             </>
           ) : isGameOver ? (
             <>
               <div className="status-readout-line">
-                {isBoardCleared ? 'Plateau vidé' : 'Fin de partie'}
+                {isInfinite
+                  ? 'Temps écoulé'
+                  : isBoardCleared
+                    ? 'Plateau vidé'
+                    : 'Fin de partie'}
               </div>
               <div className="status-readout-sub">
-                {isBoardCleared
-                  ? 'Bonus +1 000 pts inclus'
-                  : `${remainingBalls} ${remainingBalls > 1 ? 'billes restantes' : 'bille restante'}`}
+                {isInfinite
+                  ? 'Mode Infini terminé'
+                  : isBoardCleared
+                    ? 'Bonus +1 000 pts inclus'
+                    : `${remainingBalls} ${remainingBalls > 1 ? 'billes restantes' : 'bille restante'}`}
+              </div>
+            </>
+          ) : isInfinite ? (
+            <>
+              <div className="status-readout-line">
+                {timerRunning ? 'Mode Infini' : 'Prêt · Infini'}
+              </div>
+              <div className="status-readout-sub">
+                {timerRunning
+                  ? 'Billes spéciales actives'
+                  : '1er coup démarre le chrono'}
               </div>
             </>
           ) : (

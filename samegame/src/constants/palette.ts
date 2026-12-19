@@ -42,11 +42,11 @@ export const DEFAULT_CUSTOM_COLORS: CustomColorsTuple = [
 ];
 
 export const CYBERPUNK_COLORS: CustomColorsTuple = [
-  '#00E8FF', // Cyan laser néon
-  '#FF2A85', // Magenta cyberpunk
-  '#00FF9D', // Bio-plasma émeraude
-  '#FFB800', // Ambre solaire électrique
-  '#A855F7', // Ultra-violet plasma
+  '#00F0FF', // Cyan laser Vaporwave
+  '#FF2E97', // Rose néon Synthwave
+  '#00FFA8', // Menthe cyber
+  '#FFB830', // Soleil Outrun
+  '#B54BFF', // Ultraviolet plasma
 ];
 
 export const COLOR_PRESETS: readonly ColorPreset[] = [
@@ -57,7 +57,7 @@ export const COLOR_PRESETS: readonly ColorPreset[] = [
   },
   {
     id: 'cyberpunk',
-    label: 'Cyberpunk',
+    label: 'Vaporwave',
     colors: [...CYBERPUNK_COLORS],
   },
   {
@@ -284,5 +284,6 @@ export const THEME_COLORS = {
   dark: '#121315',
   retro: '#C6C4B2',
   retroSage: '#8BA490',
-  futuristic: '#090D16',
+  futuristic: '#0B0320',
+  infinite: '#0B0320',
 } as const;

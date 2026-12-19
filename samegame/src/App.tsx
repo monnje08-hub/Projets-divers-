@@ -1,15 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ConfirmNewGameModal } from './components/ConfirmNewGameModal';
-import type { CyberpunkFxHandle } from './components/CyberpunkFxCanvas';
-import {
-  GameBoard,
-  type FloatingPopup,
-  type GhostBurst,
-} from './components/GameBoard';
+import { GameBoard, type GhostBurst } from './components/GameBoard';
 import { GameOverOverlay } from './components/GameOverOverlay';
 import { HighScoresModal } from './components/HighScoresModal';
 import { OptionsModal } from './components/OptionsModal';
 import { Sidebar } from './components/Sidebar';
+import type { VaporwaveCanvasHandle } from './components/VaporwaveBoardCanvas';
 import {
   buildBallPalette,
   CYBERPUNK_COLORS,
@@ -19,17 +15,23 @@ import {
   calculateGroupScore,
   countRemainingBalls,
   createBoard,
+  createInfiniteBoard,
+  executeInfiniteMove,
   executeMove,
   findChainReactionTarget,
   findConnectedGroup,
   findLargestGroup,
   getComboWindowMs,
+  INFINITE_DEFAULT_DURATION_SEC,
   posKey,
+  previewInfiniteSelection,
+  SPECIAL_BALL_META,
   type Board,
   type BoardLayout,
   type ColorCount,
   type Position,
-  type RemovedBall,
+  type SpecialBallType,
+  type TriggeredSpecial,
 } from './engine/gameEngine';
 import {
   playCancelSound,
@@ -39,10 +41,13 @@ import {
   playNewGameSound,
   playRemoveSound,
   playSelectSound,
+  playSpecialAbilitySound,
+  playTimerTickSound,
   playUndoSound,
   type SoundStyle,
 } from './engine/sound';
 import {
+  clampInfiniteDuration,
   clearHighScoresForMode,
   loadHighScoreBoards,
   loadLastPlayerName,
@@ -95,10 +100,15 @@ function createInitialGameState(
   colorCount: ColorCount,
   layout: BoardLayout,
   variant: ScoreVariant,
+  infiniteDurationSec = INFINITE_DEFAULT_DURATION_SEC,
 ): SavedGameState {
+  const isInf = variant === 'infinite';
+  const duration = clampInfiniteDuration(infiniteDurationSec);
   return {
     gameId: generateGameId(),
-    board: createBoard(colorCount, layout),
+    board: isInf
+      ? createInfiniteBoard(colorCount, layout)
+      : createBoard(colorCount, layout),
     layout,
     score: 0,
     colorCount,
@@ -108,6 +118,8 @@ function createInitialGameState(
     history: [],
     variant,
     maxCombo: 0,
+    durationSec: isInf ? duration : undefined,
+    timeLeftSec: isInf ? duration : undefined,
   };
 }
 
@@ -131,8 +143,15 @@ function getCalloutLabel(
   comboStreak: number,
   chainDepth: number,
   isBoardCleared: boolean,
+  triggeredSpecials?: readonly TriggeredSpecial[],
 ): string | undefined {
   if (isBoardCleared) return 'PARFAIT · +1 000';
+  if (triggeredSpecials && triggeredSpecials.length >= 2) {
+    return `MEGA CHAÎNE ×${triggeredSpecials.length}`;
+  }
+  if (triggeredSpecials && triggeredSpecials.length === 1) {
+    return SPECIAL_BALL_META[triggeredSpecials[0].type].label.toUpperCase();
+  }
   if (chainDepth >= 3) return `SUPERNOVA ×${comboStreak}`;
   if (chainDepth === 2) return `SURCHARGE ×${comboStreak}`;
   if (chainDepth === 1) return `CHAÎNE ×${comboStreak}`;
@@ -146,7 +165,7 @@ function getCalloutLabel(
   return undefined;
 }
 
-function computeCentroid(balls: readonly RemovedBall[]): {
+function computeCentroid(balls: readonly { col: number; row: number }[]): {
   col: number;
   row: number;
 } {
@@ -177,11 +196,16 @@ export function App() {
       detectViewportLayout(),
     );
     const initialVariant: ScoreVariant =
-      initialSettings.theme === 'futuristic' ? 'futuristic' : 'classic';
+      initialSettings.theme === 'infinite'
+        ? 'infinite'
+        : initialSettings.theme === 'futuristic'
+          ? 'futuristic'
+          : 'classic';
     return createInitialGameState(
       initialSettings.colorCount,
       initialLayout,
       initialVariant,
+      initialSettings.infiniteDurationSec,
     );
   });
 
@@ -193,9 +217,9 @@ export function App() {
   );
 
   const [selectedGroup, setSelectedGroup] = useState<Position[]>([]);
+  const [selectedAnchor, setSelectedAnchor] = useState<Position | null>(null);
   const [hintGroup, setHintGroup] = useState<Position[]>([]);
   const [ghostBursts, setGhostBursts] = useState<GhostBurst[]>([]);
-  const [popups, setPopups] = useState<FloatingPopup[]>([]);
   const [ambientColor, setAmbientColor] = useState<string | null>(null);
   const [impactEvent, setImpactEvent] = useState<{
     id: number;
@@ -218,7 +242,7 @@ export function App() {
   const [isHighScoresOpen, setIsHighScoresOpen] = useState(false);
   const [isConfirmNewOpen, setIsConfirmNewOpen] = useState(false);
 
-  const fxCanvasRef = useRef<CyberpunkFxHandle | null>(null);
+  const canvasRef = useRef<VaporwaveCanvasHandle | null>(null);
   const burstCounterRef = useRef(1);
   const deltaCounterRef = useRef(1);
   const fxCounterRef = useRef(1);
@@ -227,10 +251,17 @@ export function App() {
   const chainTimersRef = useRef<number[]>([]);
   const isChainingRef = useRef<boolean>(false);
   const timersRef = useRef<number[]>([]);
+  const lastUrgentTickSecRef = useRef<number>(-1);
 
   const isRetro = settings.theme === 'retro';
-  const isFuturistic = settings.theme === 'futuristic';
-  const activeVariant: ScoreVariant = isFuturistic ? 'futuristic' : 'classic';
+  const isInfinite = settings.theme === 'infinite';
+  const isFuturistic = settings.theme === 'futuristic' || isInfinite;
+  const activeVariant: ScoreVariant = isInfinite
+    ? 'infinite'
+    : settings.theme === 'futuristic'
+      ? 'futuristic'
+      : 'classic';
+  const isInfiniteGame = game.variant === 'infinite';
   const soundStyle: SoundStyle = isRetro
     ? 'retro'
     : isFuturistic
@@ -267,12 +298,14 @@ export function App() {
             return createInitialGameState(
               settings.colorCount,
               nextVp,
-              settings.theme === 'futuristic' ? 'futuristic' : 'classic',
+              activeVariant,
+              settings.infiniteDurationSec,
             );
           }
           return prev;
         });
         setSelectedGroup([]);
+        setSelectedAnchor(null);
         setHintGroup([]);
       }
     };
@@ -282,7 +315,12 @@ export function App() {
       window.removeEventListener('resize', onResize);
       window.removeEventListener('orientationchange', onResize);
     };
-  }, [settings.orientationMode, settings.colorCount, settings.theme]);
+  }, [
+    settings.orientationMode,
+    settings.colorCount,
+    settings.infiniteDurationSec,
+    activeVariant,
+  ]);
 
   // Cleanup active timers on unmount
   useEffect(() => {
@@ -301,7 +339,8 @@ export function App() {
 
   // Sync theme, retro LCD tint, orientation, meta theme-color, iOS status bar & Android bridge
   useEffect(() => {
-    document.documentElement.dataset.theme = settings.theme;
+    const cssTheme = settings.theme === 'infinite' ? 'futuristic' : settings.theme;
+    document.documentElement.dataset.theme = cssTheme;
     document.documentElement.dataset.retroTint = settings.retroLcdTint;
     const effectiveThemeColor =
       settings.theme === 'retro' && settings.retroLcdTint === 'sage'
@@ -317,7 +356,9 @@ export function App() {
     if (appleStatusBar) {
       appleStatusBar.setAttribute(
         'content',
-        settings.theme === 'dark' || settings.theme === 'futuristic'
+        settings.theme === 'dark' ||
+          settings.theme === 'futuristic' ||
+          settings.theme === 'infinite'
           ? 'black'
           : 'default',
       );
@@ -326,12 +367,14 @@ export function App() {
     const androidThemeKey =
       settings.theme === 'retro' && settings.retroLcdTint === 'sage'
         ? 'retro-sage'
-        : settings.theme;
+        : cssTheme;
     if (bridge?.setThemeMode) {
       bridge.setThemeMode(androidThemeKey);
     } else if (bridge?.setDarkTheme) {
       bridge.setDarkTheme(
-        settings.theme === 'dark' || settings.theme === 'futuristic',
+        settings.theme === 'dark' ||
+          settings.theme === 'futuristic' ||
+          settings.theme === 'infinite',
       );
     }
     if (bridge?.setOrientationMode) {
@@ -367,11 +410,16 @@ export function App() {
   }, [hintGroup]);
 
   const selectionPreview = useMemo(() => {
-    if (selectedGroup.length < 2) return null;
-    const first = selectedGroup[0];
-    const ball = game.board[first.row]?.[first.col];
+    if (selectedGroup.length === 0) return null;
+    const anchor = selectedAnchor ?? selectedGroup[0];
+    const ball = game.board[anchor.row]?.[anchor.col];
     if (!ball) return null;
-    const points = calculateGroupScore(selectedGroup.length);
+    if (!ball.special && selectedGroup.length < 2) return null;
+
+    const points =
+      ball.special === 'infect'
+        ? selectedGroup.length * 4
+        : calculateGroupScore(selectedGroup.length) + (ball.special ? 35 : 0);
     const nextStreak = isFuturistic ? comboStreak + 1 : 0;
     const comboBonus =
       isFuturistic && nextStreak >= 2
@@ -382,8 +430,9 @@ export function App() {
       points,
       comboBonus,
       color: ball.color,
+      special: ball.special as SpecialBallType | undefined,
     };
-  }, [selectedGroup, game.board, isFuturistic, comboStreak]);
+  }, [selectedGroup, selectedAnchor, game.board, isFuturistic, comboStreak]);
 
   const resetComboTimer = useCallback(() => {
     if (comboExpireTimerRef.current !== null) {
@@ -405,20 +454,164 @@ export function App() {
     }, windowMs);
   }, []);
 
+  const spawnClearFireworks = useCallback((layout: BoardLayout) => {
+    const cols = layout === 'portrait' ? 10 : 20;
+    const rows = layout === 'portrait' ? 20 : 10;
+    CYBERPUNK_COLORS.forEach((hex, idx) => {
+      const t = window.setTimeout(() => {
+        canvasRef.current?.spawnFirework({
+          col: cols * (0.2 + Math.random() * 0.6),
+          row: rows * (0.2 + Math.random() * 0.6),
+          color: hex,
+        });
+      }, idx * 140);
+      timersRef.current.push(t);
+    });
+  }, []);
+
+  const finalizeGameOver = useCallback(
+    (
+      gameId: string,
+      finalScore: number,
+      isBoardCleared: boolean,
+      colorCount: ColorCount,
+      remaining: number,
+      layout: BoardLayout,
+      variant: ScoreVariant,
+      maxCombo: number,
+      durationSec?: number,
+    ) => {
+      resetComboTimer();
+      const { boards, rank } = recordHighScore({
+        id: gameId,
+        playerName: lastPlayerName || undefined,
+        score: finalScore,
+        dateIso: new Date().toISOString(),
+        clearedBoard: isBoardCleared,
+        colorCount,
+        remainingBalls: remaining,
+        layout,
+        variant,
+        maxCombo:
+          variant === 'futuristic' || variant === 'infinite'
+            ? maxCombo
+            : undefined,
+        durationSec: variant === 'infinite' ? durationSec : undefined,
+      });
+      setHighScoreBoards(boards);
+      setLastGameRank(rank);
+      setShowGameOverCard(true);
+
+      if (
+        (variant === 'futuristic' && isBoardCleared) ||
+        variant === 'infinite'
+      ) {
+        spawnClearFireworks(layout);
+      }
+
+      const soundTimer = window.setTimeout(() => {
+        playGameOverSound(
+          settings.soundEnabled,
+          isBoardCleared || variant === 'infinite',
+          soundStyle,
+        );
+      }, 125);
+      timersRef.current.push(soundTimer);
+    },
+    [
+      lastPlayerName,
+      resetComboTimer,
+      settings.soundEnabled,
+      soundStyle,
+      spawnClearFireworks,
+    ],
+  );
+
+  // Infinite Mode accurate countdown timer (starts on first move, pauses while any modal is open)
+  const isAnyModalOpen = isOptionsOpen || isHighScoresOpen || isConfirmNewOpen;
+  const isInfiniteTimerRunning =
+    isInfiniteGame &&
+    !game.isGameOver &&
+    game.moveCount > 0 &&
+    !isAnyModalOpen;
+
+  const gameRef = useRef(game);
+  useEffect(() => {
+    gameRef.current = game;
+  }, [game]);
+
+  useEffect(() => {
+    if (!isInfiniteTimerRunning) return;
+    let lastTick = performance.now();
+
+    const intervalId = window.setInterval(() => {
+      const now = performance.now();
+      const elapsedSec = (now - lastTick) / 1000;
+      lastTick = now;
+
+      const curr = gameRef.current;
+      if (curr.isGameOver || curr.variant !== 'infinite') return;
+      const prevLeft = curr.timeLeftSec ?? curr.durationSec ?? INFINITE_DEFAULT_DURATION_SEC;
+      const nextLeft = Math.max(0, prevLeft - elapsedSec);
+
+      const ceilSec = Math.ceil(nextLeft);
+      if (ceilSec > 0 && ceilSec <= 5 && ceilSec !== lastUrgentTickSecRef.current) {
+        lastUrgentTickSecRef.current = ceilSec;
+        playTimerTickSound(settings.soundEnabled, ceilSec <= 3);
+      }
+
+      if (nextLeft <= 0) {
+        setGame((g) => ({ ...g, timeLeftSec: 0, isGameOver: true }));
+        setSelectedGroup([]);
+        setSelectedAnchor(null);
+        setHintGroup([]);
+        finalizeGameOver(
+          curr.gameId,
+          curr.score,
+          false,
+          curr.colorCount,
+          countRemainingBalls(curr.board),
+          curr.layout,
+          'infinite',
+          curr.maxCombo ?? 0,
+          curr.durationSec ?? settings.infiniteDurationSec,
+        );
+      } else {
+        setGame((g) => ({ ...g, timeLeftSec: nextLeft }));
+      }
+    }, 200);
+
+    return () => window.clearInterval(intervalId);
+  }, [
+    isInfiniteTimerRunning,
+    settings.soundEnabled,
+    settings.infiniteDurationSec,
+    finalizeGameOver,
+  ]);
+
   const startFreshGame = useCallback(
     (
       colorCount: ColorCount,
       layout: BoardLayout,
       variant: ScoreVariant = activeVariant,
       withSound = true,
+      durationSecOverride?: number,
     ) => {
       cancelPendingChain();
-      fxCanvasRef.current?.clear();
-      setGame(createInitialGameState(colorCount, layout, variant));
+      canvasRef.current?.clearFx();
+      lastUrgentTickSecRef.current = -1;
+      setGame(
+        createInitialGameState(
+          colorCount,
+          layout,
+          variant,
+          durationSecOverride ?? settings.infiniteDurationSec,
+        ),
+      );
       setSelectedGroup([]);
+      setSelectedAnchor(null);
       setHintGroup([]);
       setGhostBursts([]);
-      setPopups([]);
       setAmbientColor(null);
       setImpactEvent(null);
       setLastDelta(null);
@@ -432,6 +625,7 @@ export function App() {
     },
     [
       cancelPendingChain,
+      settings.infiniteDurationSec,
       settings.soundEnabled,
       soundStyle,
       activeVariant,
@@ -439,27 +633,39 @@ export function App() {
     ],
   );
 
-  const spawnExplosionFx = useCallback(
+  const spawnVaporwaveFx = useCallback(
     (
-      removed: readonly RemovedBall[],
+      balls: ReadonlyArray<{ col: number; row: number; color: number }>,
       pointsGained: number,
       groupSize: number,
       streak: number,
       chainDepth: number,
       isBoardCleared: boolean,
-      arcFrom?: { col: number; row: number },
+      options?: {
+        arcFrom?: { col: number; row: number };
+        triggeredSpecials?: readonly TriggeredSpecial[];
+        contaminated?: readonly Position[];
+        timeBonusSec?: number;
+      },
     ): { col: number; row: number } => {
-      const centroid = computeCentroid(removed);
-      if (removed.length === 0) return centroid;
+      const centroid = computeCentroid(balls);
+      if (balls.length === 0) return centroid;
 
       const fxId = fxCounterRef.current++;
-      const mainHex = palette[removed[0].color]?.hex ?? '#00E8FF';
-      const brightHex = palette[removed[0].color]?.lightTop ?? '#7DF5FF';
+      const mainHex = palette[balls[0].color]?.hex ?? '#00F0FF';
+      const brightHex = palette[balls[0].color]?.lightTop ?? '#7DF5FF';
       setAmbientColor(mainHex);
 
-      // Push particles, flashes, shockwaves & lightning straight to the 2D Canvas (zero React DOM churn!)
-      fxCanvasRef.current?.spawnExplosion({
-        balls: removed.map((b) => ({
+      const label = getCalloutLabel(
+        groupSize,
+        streak,
+        chainDepth,
+        isBoardCleared,
+        options?.triggeredSpecials,
+      );
+
+      canvasRef.current?.spawnFx({
+        balls: balls.map((b) => ({
           col: b.col,
           row: b.row,
           color: palette[b.color]?.lightTop ?? brightHex,
@@ -472,113 +678,145 @@ export function App() {
         streak,
         chainDepth,
         isBoardCleared,
-        arcFrom,
+        pointsText: pointsGained > 0 ? `+${pointsGained}` : '',
+        label,
+        arcFrom: options?.arcFrom,
+        triggeredSpecials: options?.triggeredSpecials,
+        contaminated: options?.contaminated,
+        timeBonusSec: options?.timeBonusSec,
       });
 
-      const isMega = groupSize >= 6 || chainDepth >= 1 || streak >= 5;
-      const label = getCalloutLabel(
-        groupSize,
-        streak,
-        chainDepth,
-        isBoardCleared,
-      );
-      const popup: FloatingPopup = {
-        id: fxId,
-        col: centroid.col,
-        row: centroid.row,
-        pointsText: `+${pointsGained}`,
-        label,
-        color: mainHex,
-        isChain: chainDepth > 0 || streak >= 6,
-      };
-      // Cap simultaneous DOM popups to at most 4 so fast cascades stay ultra-snappy
-      setPopups((prev) => [...prev.slice(-3), popup]);
-
+      const isMega =
+        groupSize >= 6 ||
+        chainDepth >= 1 ||
+        streak >= 5 ||
+        (options?.triggeredSpecials?.length ?? 0) > 0;
       if (isMega || isBoardCleared) {
         const level: 1 | 2 | 3 =
-          chainDepth >= 2 || groupSize >= 10 || isBoardCleared
+          chainDepth >= 2 ||
+          groupSize >= 10 ||
+          isBoardCleared ||
+          (options?.triggeredSpecials?.length ?? 0) >= 2
             ? 3
-            : chainDepth >= 1 || groupSize >= 6 || streak >= 5
+            : chainDepth >= 1 ||
+                groupSize >= 6 ||
+                streak >= 5 ||
+                (options?.triggeredSpecials?.length ?? 0) >= 1
               ? 2
               : 1;
         setImpactEvent({ id: fxId, level });
       }
-
-      const popupCleanup = window.setTimeout(() => {
-        setPopups((prev) => prev.filter((p) => p.id !== fxId));
-      }, 900);
-      timersRef.current.push(popupCleanup);
 
       return centroid;
     },
     [palette],
   );
 
-  const spawnClearFireworks = useCallback(
-    (layout: BoardLayout) => {
-      const cols = layout === 'portrait' ? 10 : 20;
-      const rows = layout === 'portrait' ? 20 : 10;
-      CYBERPUNK_COLORS.forEach((hex, idx) => {
-        const t = window.setTimeout(() => {
-          fxCanvasRef.current?.spawnFirework({
-            col: cols * (0.2 + Math.random() * 0.6),
-            row: rows * (0.2 + Math.random() * 0.6),
-            color: hex,
-          });
-        }, idx * 140);
-        timersRef.current.push(t);
-      });
-    },
-    [],
-  );
+  const commitInfiniteMove = useCallback(
+    (row: number, col: number) => {
+      if (game.isGameOver) return;
+      const nextStreak = comboStreak + 1;
+      const result = executeInfiniteMove(
+        game.board,
+        row,
+        col,
+        game.colorCount,
+        nextStreak,
+      );
+      if (!result) return;
 
-  const finalizeGameOver = useCallback(
-    (
-      gameId: string,
-      finalScore: number,
-      isBoardCleared: boolean,
-      colorCount: ColorCount,
-      remaining: number,
-      layout: BoardLayout,
-      variant: ScoreVariant,
-      maxCombo: number,
-    ) => {
-      resetComboTimer();
-      const { boards, rank } = recordHighScore({
-        id: gameId,
-        playerName: lastPlayerName || undefined,
-        score: finalScore,
-        dateIso: new Date().toISOString(),
-        clearedBoard: isBoardCleared,
-        colorCount,
-        remainingBalls: remaining,
-        layout,
-        variant,
-        maxCombo: variant === 'futuristic' ? maxCombo : undefined,
-      });
-      setHighScoreBoards(boards);
-      setLastGameRank(rank);
-      setShowGameOverCard(true);
+      setHintGroup([]);
+      setSelectedGroup([]);
+      setSelectedAnchor(null);
 
-      if (variant === 'futuristic' && isBoardCleared) {
-        spawnClearFireworks(layout);
+      const comboBonus = getComboBonusPoints(result.movePoints, nextStreak);
+      const gained = result.movePoints + comboBonus;
+      const nextScore = game.score + gained;
+      const nextMaxCombo = Math.max(game.maxCombo ?? 0, nextStreak);
+
+      setComboStreak(nextStreak);
+      refreshComboDecay(nextStreak);
+
+      const nextTimeLeft =
+        (game.timeLeftSec ?? game.durationSec ?? settings.infiniteDurationSec) +
+        result.timeBonusSec;
+
+      const nextHistory = [
+        ...game.history.slice(-25),
+        {
+          board: game.board,
+          score: game.score,
+          moveCount: game.moveCount,
+        },
+      ];
+
+      setGame({
+        ...game,
+        board: result.board,
+        score: nextScore,
+        moveCount: game.moveCount + 1,
+        isGameOver: false,
+        isBoardCleared: false,
+        history: nextHistory,
+        variant: 'infinite',
+        maxCombo: nextMaxCombo,
+        durationSec: game.durationSec ?? settings.infiniteDurationSec,
+        timeLeftSec: nextTimeLeft,
+      });
+
+      if (gained > 0) {
+        setLastDelta({ id: deltaCounterRef.current++, points: gained });
       }
 
-      const soundTimer = window.setTimeout(() => {
-        playGameOverSound(settings.soundEnabled, isBoardCleared, soundStyle);
-      }, 125);
-      timersRef.current.push(soundTimer);
+      const fxBalls =
+        result.removed.length > 0
+          ? result.removed
+          : result.contaminated.map((p) => ({
+              col: p.col,
+              row: p.row,
+              color: result.board[p.row]?.[p.col]?.color ?? 0,
+            }));
+
+      spawnVaporwaveFx(
+        fxBalls,
+        gained,
+        result.groupSize,
+        nextStreak,
+        0,
+        false,
+        {
+          triggeredSpecials: result.triggeredSpecials,
+          contaminated: result.contaminated,
+          timeBonusSec: result.timeBonusSec,
+        },
+      );
+
+      if (result.triggeredSpecials.length > 0) {
+        playSpecialAbilitySound(
+          settings.soundEnabled,
+          result.triggeredSpecials[0].type,
+        );
+      } else {
+        playRemoveSound(
+          settings.soundEnabled,
+          result.groupSize,
+          'futuristic',
+          nextStreak,
+          false,
+        );
+      }
     },
     [
-      lastPlayerName,
-      resetComboTimer,
+      game,
+      comboStreak,
+      refreshComboDecay,
+      settings.infiniteDurationSec,
       settings.soundEnabled,
-      soundStyle,
-      spawnClearFireworks,
+      spawnVaporwaveFx,
     ],
   );
 
-  const commitMove = useCallback(
+  const commitStandardMove = useCallback(
     (row: number, col: number) => {
       if (isChainingRef.current) return;
       const result = executeMove(game.board, row, col);
@@ -586,22 +824,25 @@ export function App() {
 
       setHintGroup([]);
 
-      const burstId = burstCounterRef.current++;
-      setGhostBursts((prev) => [...prev, { burstId, balls: result.removed }]);
-      const cleanupTimer = window.setTimeout(
-        () => {
-          setGhostBursts((prev) => prev.filter((b) => b.burstId !== burstId));
-        },
-        isRetro ? 75 : isFuturistic ? 250 : 165,
-      );
-      timersRef.current.push(cleanupTimer);
+      if (!isFuturistic) {
+        const burstId = burstCounterRef.current++;
+        setGhostBursts((prev) => [...prev, { burstId, balls: result.removed }]);
+        const cleanupTimer = window.setTimeout(
+          () => {
+            setGhostBursts((prev) =>
+              prev.filter((b) => b.burstId !== burstId),
+            );
+          },
+          isRetro ? 75 : 165,
+        );
+        timersRef.current.push(cleanupTimer);
+      }
 
       let nextStreak = 0;
       let comboBonus = 0;
       let nextMaxCombo = game.maxCombo ?? 0;
 
       if (isFuturistic) {
-        // Unbounded combo multiplier!
         nextStreak = comboStreak + 1;
         comboBonus = getComboBonusPoints(result.movePoints, nextStreak);
         nextMaxCombo = Math.max(nextMaxCombo, nextStreak);
@@ -639,6 +880,7 @@ export function App() {
 
       setGame(baseGameState);
       setSelectedGroup([]);
+      setSelectedAnchor(null);
 
       if (gained > 0) {
         setLastDelta({
@@ -649,7 +891,7 @@ export function App() {
 
       let lastEpicenter: { col: number; row: number } | undefined;
       if (isFuturistic) {
-        lastEpicenter = spawnExplosionFx(
+        lastEpicenter = spawnVaporwaveFx(
           result.removed,
           gained,
           result.groupSize,
@@ -681,7 +923,7 @@ export function App() {
         return;
       }
 
-      // Futuristic 3D Cascading Chain Reactions!
+      // Vaporwave 3D Cascading Chain Reactions!
       const initialWaves = isFuturistic
         ? getChainWavesForGroup(result.groupSize)
         : 0;
@@ -710,23 +952,15 @@ export function App() {
             }
 
             playChainArcSound(settings.soundEnabled, chainDepth);
-            const chainRes = executeMove(currBoard, target[0].row, target[0].col);
+            const chainRes = executeMove(
+              currBoard,
+              target[0].row,
+              target[0].col,
+            );
             if (!chainRes) {
               isChainingRef.current = false;
               return;
             }
-
-            const cBurstId = burstCounterRef.current++;
-            setGhostBursts((prev) => [
-              ...prev,
-              { burstId: cBurstId, balls: chainRes.removed },
-            ]);
-            const cClean = window.setTimeout(() => {
-              setGhostBursts((prev) =>
-                prev.filter((b) => b.burstId !== cBurstId),
-              );
-            }, 250);
-            timersRef.current.push(cClean);
 
             const stepStreak = currStreak + 1;
             const stepMaxCombo = Math.max(currMaxCombo, stepStreak);
@@ -755,14 +989,14 @@ export function App() {
               maxCombo: stepMaxCombo,
             }));
 
-            const nextCenter = spawnExplosionFx(
+            const nextCenter = spawnVaporwaveFx(
               chainRes.removed,
               stepGain,
               chainRes.groupSize,
               stepStreak,
               chainDepth,
               chainRes.isBoardCleared,
-              prevCenter,
+              { arcFrom: prevCenter },
             );
 
             playRemoveSound(
@@ -788,14 +1022,9 @@ export function App() {
               return;
             }
 
-            // Bonus chain wave if this explosion itself hit 6+ balls!
             const bonusWave = chainRes.groupSize >= 6 ? 1 : 0;
-            const nextWavesLeft = Math.min(
-              MAX_CHAIN_WAVES_PER_MOVE - chainDepth,
-              wavesLeft - 1 + bonusWave,
-            );
-
-            if (nextWavesLeft > 0) {
+            const remainingWaves = wavesLeft - 1 + bonusWave;
+            if (remainingWaves > 0 && chainDepth < MAX_CHAIN_WAVES_PER_MOVE) {
               runChainStep(
                 chainRes.board,
                 updatedScore,
@@ -803,7 +1032,7 @@ export function App() {
                 stepMaxCombo,
                 nextCenter,
                 chainDepth + 1,
-                nextWavesLeft,
+                remainingWaves,
               );
             } else {
               isChainingRef.current = false;
@@ -831,7 +1060,7 @@ export function App() {
       soundStyle,
       comboStreak,
       refreshComboDecay,
-      spawnExplosionFx,
+      spawnVaporwaveFx,
       finalizeGameOver,
     ],
   );
@@ -842,6 +1071,7 @@ export function App() {
     if (largest.length < 2) return;
     setHintGroup(largest);
     setSelectedGroup([]);
+    setSelectedAnchor(null);
     playHintSound(settings.soundEnabled);
     if (hintTimerRef.current !== null) {
       window.clearTimeout(hintTimerRef.current);
@@ -855,7 +1085,11 @@ export function App() {
   const handleSavePlayerName = useCallback(
     (name: string) => {
       const targetVariant: ScoreVariant =
-        game.variant === 'futuristic' ? 'futuristic' : 'classic';
+        game.variant === 'infinite'
+          ? 'infinite'
+          : game.variant === 'futuristic'
+            ? 'futuristic'
+            : 'classic';
       const updated = updateHighScorePlayerName(
         game.gameId,
         game.colorCount,
@@ -876,24 +1110,65 @@ export function App() {
     (row: number, col: number) => {
       if (game.isGameOver || isChainingRef.current) return;
 
+      if (isInfiniteGame) {
+        const tappedBall = game.board[row]?.[col];
+        if (!tappedBall) return;
+        const preview = previewInfiniteSelection(
+          game.board,
+          row,
+          col,
+          comboStreak + 1,
+        );
+        if (preview.length === 0) {
+          if (selectedGroup.length > 0) {
+            setSelectedGroup([]);
+            setSelectedAnchor(null);
+            playCancelSound(settings.soundEnabled, soundStyle);
+          }
+          return;
+        }
+
+        if (settings.tapMode === 'one-tap') {
+          commitInfiniteMove(row, col);
+          return;
+        }
+
+        // In 2-tap mode: tapping the same special anchor OR any ball in the selected group executes!
+        const isConfirmTap = tappedBall.special
+          ? selectedAnchor?.row === row && selectedAnchor?.col === col
+          : selectedKeys.has(posKey(row, col)) && !game.board[selectedAnchor?.row ?? -1]?.[selectedAnchor?.col ?? -1]?.special;
+
+        if (isConfirmTap) {
+          commitInfiniteMove(row, col);
+        } else {
+          setSelectedGroup(preview);
+          setSelectedAnchor({ row, col });
+          setAmbientColor(palette[tappedBall.color].hex);
+          playSelectSound(settings.soundEnabled, soundStyle);
+        }
+        return;
+      }
+
       const group = findConnectedGroup(game.board, row, col);
       if (group.length < 2) {
         if (selectedGroup.length > 0) {
           setSelectedGroup([]);
+          setSelectedAnchor(null);
           playCancelSound(settings.soundEnabled, soundStyle);
         }
         return;
       }
 
       if (settings.tapMode === 'one-tap') {
-        commitMove(row, col);
+        commitStandardMove(row, col);
         return;
       }
 
       if (selectedKeys.has(posKey(row, col))) {
-        commitMove(row, col);
+        commitStandardMove(row, col);
       } else {
         setSelectedGroup(group);
+        setSelectedAnchor({ row, col });
         if (isFuturistic) {
           const first = group[0];
           const ball = game.board[first.row]?.[first.col];
@@ -905,19 +1180,24 @@ export function App() {
     [
       game.board,
       game.isGameOver,
+      isInfiniteGame,
+      comboStreak,
       selectedGroup.length,
+      selectedAnchor,
       selectedKeys,
       settings.tapMode,
       settings.soundEnabled,
       soundStyle,
       isFuturistic,
       palette,
-      commitMove,
+      commitInfiniteMove,
+      commitStandardMove,
     ],
   );
 
   const handleUndo = useCallback(() => {
     if (game.history.length === 0) return;
+    if (isInfiniteGame && game.isGameOver) return;
     cancelPendingChain();
     const previous = game.history[game.history.length - 1];
     const nextHistory = game.history.slice(0, -1);
@@ -932,15 +1212,17 @@ export function App() {
       history: nextHistory,
     });
     setSelectedGroup([]);
+    setSelectedAnchor(null);
     setHintGroup([]);
     setGhostBursts([]);
-    fxCanvasRef.current?.clear();
+    canvasRef.current?.clearFx();
     setShowGameOverCard(false);
     setLastDelta(null);
     resetComboTimer();
     playUndoSound(settings.soundEnabled, soundStyle);
   }, [
     game,
+    isInfiniteGame,
     cancelPendingChain,
     settings.soundEnabled,
     soundStyle,
@@ -951,7 +1233,12 @@ export function App() {
     if (game.moveCount > 0 && !game.isGameOver) {
       setIsConfirmNewOpen(true);
     } else {
-      startFreshGame(settings.colorCount, desiredBoardLayout, activeVariant, true);
+      startFreshGame(
+        settings.colorCount,
+        desiredBoardLayout,
+        activeVariant,
+        true,
+      );
     }
   }, [
     game.moveCount,
@@ -968,30 +1255,73 @@ export function App() {
         const next = { ...prev, ...patch };
         if (patch.tapMode === 'one-tap') {
           setSelectedGroup([]);
+          setSelectedAnchor(null);
         }
-        if (patch.theme !== 'futuristic' && prev.theme === 'futuristic') {
+        const nextIsInfinite = next.theme === 'infinite';
+        const prevIsInfinite = prev.theme === 'infinite';
+        const nextIsFuturistic =
+          next.theme === 'futuristic' || next.theme === 'infinite';
+        const prevIsFuturistic =
+          prev.theme === 'futuristic' || prev.theme === 'infinite';
+
+        if (!nextIsFuturistic && prevIsFuturistic) {
           cancelPendingChain();
-          fxCanvasRef.current?.clear();
+          canvasRef.current?.clearFx();
           setHintGroup([]);
-          setPopups([]);
           resetComboTimer();
         }
+
         const nextLayout = resolveDesiredLayout(
           next.orientationMode,
           viewportLayout,
         );
-        const nextVariant: ScoreVariant =
-          next.theme === 'futuristic' ? 'futuristic' : 'classic';
+        const nextVariant: ScoreVariant = nextIsInfinite
+          ? 'infinite'
+          : next.theme === 'futuristic'
+            ? 'futuristic'
+            : 'classic';
+
+        // Switching into or out of Infinite Mode immediately creates the matching board!
+        if (nextIsInfinite !== prevIsInfinite) {
+          cancelPendingChain();
+          canvasRef.current?.clearFx();
+          lastUrgentTickSecRef.current = -1;
+          setGame(
+            createInitialGameState(
+              next.colorCount,
+              nextLayout,
+              nextVariant,
+              next.infiniteDurationSec,
+            ),
+          );
+          setSelectedGroup([]);
+          setSelectedAnchor(null);
+          setHintGroup([]);
+          setShowGameOverCard(false);
+          resetComboTimer();
+          return next;
+        }
+
         const shouldRegenerateFreshBoard =
           game.moveCount === 0 &&
           !game.isGameOver &&
-          (next.colorCount !== game.colorCount || nextLayout !== game.layout);
+          (next.colorCount !== game.colorCount ||
+            nextLayout !== game.layout ||
+            (nextIsInfinite &&
+              patch.infiniteDurationSec !== undefined &&
+              patch.infiniteDurationSec !== game.durationSec));
 
         if (shouldRegenerateFreshBoard) {
           setGame(
-            createInitialGameState(next.colorCount, nextLayout, nextVariant),
+            createInitialGameState(
+              next.colorCount,
+              nextLayout,
+              nextVariant,
+              next.infiniteDurationSec,
+            ),
           );
           setSelectedGroup([]);
+          setSelectedAnchor(null);
           setHintGroup([]);
         } else if (
           game.moveCount === 0 &&
@@ -1010,6 +1340,7 @@ export function App() {
       game.colorCount,
       game.layout,
       game.variant,
+      game.durationSec,
       viewportLayout,
       resetComboTimer,
     ],
@@ -1037,6 +1368,7 @@ export function App() {
         else if (isConfirmNewOpen) setIsConfirmNewOpen(false);
         else if (selectedGroup.length > 0) {
           setSelectedGroup([]);
+          setSelectedAnchor(null);
           playCancelSound(settings.soundEnabled, soundStyle);
         }
       } else if (
@@ -1064,7 +1396,11 @@ export function App() {
   ]);
 
   const gameVariant: ScoreVariant =
-    game.variant === 'futuristic' ? 'futuristic' : 'classic';
+    game.variant === 'infinite'
+      ? 'infinite'
+      : game.variant === 'futuristic'
+        ? 'futuristic'
+        : 'classic';
 
   return (
     <div className="app-shell">
@@ -1074,17 +1410,17 @@ export function App() {
         palette={palette}
         isRetro={isRetro}
         isFuturistic={isFuturistic}
+        isInfinite={isInfiniteGame}
         retroColorMode={settings.retroColorMode}
         retroLcdTint={settings.retroLcdTint}
         selectedKeys={selectedKeys}
         hintKeys={hintKeys}
         showPatterns={settings.showPatterns}
         ghostBursts={ghostBursts}
-        popups={popups}
         ambientColor={ambientColor}
         comboStreak={comboStreak}
         impactEvent={impactEvent}
-        fxCanvasRef={fxCanvasRef}
+        canvasRef={canvasRef}
         onCellTap={handleCellTap}
       >
         {game.isGameOver && showGameOverCard && (
@@ -1094,11 +1430,13 @@ export function App() {
             colorCount={game.colorCount}
             boardLayout={game.layout}
             isFuturistic={gameVariant === 'futuristic'}
+            isInfinite={gameVariant === 'infinite'}
+            durationSec={game.durationSec ?? settings.infiniteDurationSec}
             maxCombo={game.maxCombo ?? 0}
             isBoardCleared={game.isBoardCleared}
             highScoreRank={lastGameRank}
             initialPlayerName={lastPlayerName}
-            canUndo={game.history.length > 0}
+            canUndo={gameVariant !== 'infinite' && game.history.length > 0}
             onSavePlayerName={handleSavePlayerName}
             onNewGame={() =>
               startFreshGame(
@@ -1123,13 +1461,24 @@ export function App() {
         palette={palette}
         isRetro={isRetro}
         isFuturistic={isFuturistic}
+        isInfinite={isInfiniteGame}
+        timeLeftSec={
+          isInfiniteGame
+            ? (game.timeLeftSec ??
+              game.durationSec ??
+              settings.infiniteDurationSec)
+            : null
+        }
+        timerRunning={isInfiniteTimerRunning}
         retroColorMode={settings.retroColorMode}
         retroLcdTint={settings.retroLcdTint}
         selection={selectionPreview}
         comboStreak={comboStreak}
         comboTimerKey={comboTimerKey}
         comboWindowMs={getComboWindowMs(comboStreak)}
-        canUndo={game.history.length > 0}
+        canUndo={
+          game.history.length > 0 && !(isInfiniteGame && game.isGameOver)
+        }
         isGameOver={game.isGameOver}
         isBoardCleared={game.isBoardCleared}
         onHint={handleHint}
@@ -1173,6 +1522,7 @@ export function App() {
 
       {isConfirmNewOpen && (
         <ConfirmNewGameModal
+          onCancel={() => setIsConfirmNewOpen(false)}
           onConfirm={() =>
             startFreshGame(
               settings.colorCount,
@@ -1181,7 +1531,6 @@ export function App() {
               true,
             )
           }
-          onCancel={() => setIsConfirmNewOpen(false)}
         />
       )}
     </div>

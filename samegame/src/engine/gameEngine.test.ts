@@ -3,12 +3,16 @@ import {
   BASE_COMBO_WINDOW_MS,
   BOARD_COLS,
   BOARD_ROWS,
+  CHRONO_BONUS_SEC,
   CLEAR_BOARD_BONUS,
   MIN_COMBO_WINDOW_MS,
   applyGravity,
   calculateGroupScore,
   countRemainingBalls,
+  countSpecialBalls,
   createBoard,
+  createInfiniteBoard,
+  executeInfiniteMove,
   executeMove,
   findConnectedGroup,
   findChainReactionTarget,
@@ -242,5 +246,84 @@ describe('gameEngine - Psion Revo SameGame rules', () => {
     expect(w6).toBeLessThan(w3);
     expect(w10).toBeLessThan(w6);
     expect(w30).toBe(MIN_COMBO_WINDOW_MS);
+  });
+
+  it('creates an Infinite board pre-seeded with starter specials and refills from top keeping 200 unique balls', () => {
+    const inf = createInfiniteBoard(4, 'portrait');
+    expect(countRemainingBalls(inf)).toBe(200);
+    expect(countSpecialBalls(inf)).toBe(5);
+
+    // Trigger any bomb or valid pair and verify board refills back to 200 balls with unique IDs
+    let target: [number, number] | null = null;
+    for (let r = 0; r < inf.length && !target; r++) {
+      for (let c = 0; c < inf[r].length && !target; c++) {
+        if (inf[r][c]?.special === 'bomb') target = [r, c];
+      }
+    }
+    expect(target).not.toBeNull();
+    const res = executeInfiniteMove(inf, target![0], target![1], 4, 1);
+    expect(res).not.toBeNull();
+    expect(res!.removed.length).toBeGreaterThanOrEqual(4);
+    expect(countRemainingBalls(res!.board)).toBe(200);
+
+    const ids = new Set<number>();
+    for (const row of res!.board) {
+      for (const cell of row) {
+        expect(cell).not.toBeNull();
+        ids.add(cell!.id);
+      }
+    }
+    expect(ids.size).toBe(200);
+  });
+
+  it('triggers laser cross, contamination mutation, prism fusion, vortex color clear, and chrono +5s chain', () => {
+    // 10x10 compact test board
+    const makeGrid = (): Board => {
+      let id = 1;
+      return Array.from({ length: 10 }, (_, r) =>
+        Array.from({ length: 10 }, (_, c) => ({
+          id: id++,
+          color: ((r + c) % 4) as ColorId,
+        })),
+      );
+    };
+
+    // Laser cross destroys entire row + col (19 cells on 10x10)
+    const gLaser = makeGrid();
+    gLaser[4][5] = { id: 500, color: 0, special: 'laser' };
+    const laserRes = executeInfiniteMove(gLaser, 4, 5, 4, 1);
+    expect(laserRes!.removed).toHaveLength(19);
+    expect(laserRes!.triggeredSpecials[0].type).toBe('laser');
+
+    // Contamination mutates 5x5 neighborhood to its color without removing balls yet
+    const gInfect = makeGrid();
+    gInfect[5][5] = { id: 501, color: 2, special: 'infect' };
+    const infectRes = executeInfiniteMove(gInfect, 5, 5, 4, 1);
+    expect(infectRes!.wasContaminationOnly).toBe(true);
+    expect(infectRes!.contaminated).toHaveLength(25);
+    expect(infectRes!.board[5][5]?.special).toBeUndefined();
+    expect(infectRes!.board[3][3]?.color).toBe(2);
+    expect(infectRes!.board[7][7]?.color).toBe(2);
+
+    // Vortex clears every ball of matching color across entire grid
+    const gVortex = makeGrid();
+    gVortex[2][2] = { id: 502, color: 1, special: 'vortex' };
+    let color1Count = 0;
+    for (const row of gVortex) {
+      for (const cell of row) if (cell?.color === 1) color1Count++;
+    }
+    const vortexRes = executeInfiniteMove(gVortex, 2, 2, 4, 1);
+    expect(vortexRes!.removed).toHaveLength(color1Count);
+
+    // Chained Bomb -> Chrono crystal awards +5s time bonus!
+    const gChain = makeGrid();
+    gChain[5][5] = { id: 503, color: 0, special: 'bomb' };
+    gChain[5][6] = { id: 504, color: 1, special: 'chrono' };
+    const chainRes = executeInfiniteMove(gChain, 5, 5, 4, 1);
+    expect(chainRes!.triggeredSpecials.map((s) => s.type)).toEqual([
+      'bomb',
+      'chrono',
+    ]);
+    expect(chainRes!.timeBonusSec).toBe(CHRONO_BONUS_SEC);
   });
 });

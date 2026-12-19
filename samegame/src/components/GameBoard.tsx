@@ -14,23 +14,13 @@ import {
 } from '../engine/gameEngine';
 import { BallGlyph } from './BallGlyph';
 import {
-  CyberpunkFxCanvas,
-  type CyberpunkFxHandle,
-} from './CyberpunkFxCanvas';
+  VaporwaveBoardCanvas,
+  type VaporwaveCanvasHandle,
+} from './VaporwaveBoardCanvas';
 
 export interface GhostBurst {
   readonly burstId: number;
   readonly balls: RemovedBall[];
-}
-
-export interface FloatingPopup {
-  readonly id: number;
-  readonly col: number; // float centroid
-  readonly row: number; // float centroid
-  readonly pointsText: string;
-  readonly label?: string;
-  readonly color: string;
-  readonly isChain?: boolean;
 }
 
 interface GameBoardProps {
@@ -39,17 +29,17 @@ interface GameBoardProps {
   palette: readonly BallPaletteEntry[];
   isRetro: boolean;
   isFuturistic: boolean;
+  isInfinite: boolean;
   retroColorMode: RetroColorMode;
   retroLcdTint: RetroLcdTint;
   selectedKeys: Set<string>;
   hintKeys: Set<string>;
   showPatterns: boolean;
   ghostBursts: GhostBurst[];
-  popups: FloatingPopup[];
   ambientColor: string | null;
   comboStreak: number;
   impactEvent: { id: number; level: 1 | 2 | 3 } | null;
-  fxCanvasRef: React.RefObject<CyberpunkFxHandle | null>;
+  canvasRef: React.RefObject<VaporwaveCanvasHandle | null>;
   onCellTap: (row: number, col: number) => void;
   children?: React.ReactNode;
 }
@@ -75,17 +65,17 @@ export function GameBoard({
   palette,
   isRetro,
   isFuturistic,
+  isInfinite,
   retroColorMode,
   retroLcdTint,
   selectedKeys,
   hintKeys,
   showPatterns,
   ghostBursts,
-  popups,
   ambientColor,
   comboStreak,
   impactEvent,
-  fxCanvasRef,
+  canvasRef,
   onCellTap,
   children,
 }: GameBoardProps) {
@@ -94,7 +84,7 @@ export function GameBoard({
   const [cellSize, setCellSize] = useState<number>(20);
 
   const { cols, rows } = useMemo(() => getDimensionsFromBoard(board), [board]);
-  const frameBorderPx = isRetro ? 4 : 2;
+  const frameBorderPx = isRetro ? 4 : 3;
   const overdriveTier = isFuturistic ? getOverdriveTier(comboStreak) : 0;
 
   useEffect(() => {
@@ -144,7 +134,9 @@ export function GameBoard({
     };
   }, [cols, rows, frameBorderPx]);
 
+  // Classic / Retro DOM balls (skipped completely in Vaporwave/Infinite since Canvas renders them at 60/120 FPS!)
   const activeBalls = useMemo<PositionedBall[]>(() => {
+    if (isFuturistic) return [];
     const list: PositionedBall[] = [];
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
@@ -156,7 +148,7 @@ export function GameBoard({
     }
     list.sort((a, b) => a.id - b.id);
     return list;
-  }, [board, rows, cols]);
+  }, [board, rows, cols, isFuturistic]);
 
   const boardW = cellSize * cols;
   const boardH = cellSize * rows;
@@ -178,7 +170,7 @@ export function GameBoard({
     }
   };
 
-  // Alternate a/b class names to retrigger micro-shake cleanly WITHOUT unmounting .board-frame!
+  // Alternate a/b class names to retrigger micro-shake cleanly WITHOUT unmounting .board-frame
   const impactClass =
     isFuturistic && impactEvent
       ? `is-impact-${impactEvent.level}-${impactEvent.id % 2 === 0 ? 'a' : 'b'}`
@@ -197,8 +189,9 @@ export function GameBoard({
     >
       {isFuturistic && (
         <>
+          <div className="vaporwave-sun" aria-hidden="true" />
+          <div className="vaporwave-horizon-grid" aria-hidden="true" />
           <div className="futuristic-aura" aria-hidden="true" />
-          <div className="futuristic-scan-beam" aria-hidden="true" />
         </>
       )}
 
@@ -211,74 +204,135 @@ export function GameBoard({
           height: boardH,
         }}
       >
-        <div
-          id="samegame-board"
-          ref={surfaceRef}
-          className="board-interactive-surface"
-          style={{ width: boardW, height: boardH }}
-          onPointerDown={handlePointerDown}
-          role="grid"
-          aria-label={`Grille SameGame ${cols} colonnes par ${rows} lignes`}
-        >
-          {/* Ultra-fine precision grid (hidden in Retro mode) */}
-          <div
-            className="board-grid-bg"
-            style={{ backgroundSize: `${cellSize}px ${cellSize}px` }}
+        {isFuturistic ? (
+          <VaporwaveBoardCanvas
+            ref={canvasRef}
+            gameId={gameId}
+            board={board}
+            palette={palette}
+            cellSize={cellSize}
+            showPatterns={showPatterns}
+            isInfinite={isInfinite}
+            selectedKeys={selectedKeys}
+            hintKeys={hintKeys}
+            onCellTap={onCellTap}
           />
+        ) : (
+          <div
+            id="samegame-board"
+            ref={surfaceRef}
+            className="board-interactive-surface"
+            style={{ width: boardW, height: boardH }}
+            onPointerDown={handlePointerDown}
+            role="grid"
+            aria-label={`Grille SameGame ${cols} colonnes par ${rows} lignes`}
+          >
+            {/* Ultra-fine precision grid (hidden in Retro mode) */}
+            <div
+              className="board-grid-bg"
+              style={{ backgroundSize: `${cellSize}px ${cellSize}px` }}
+            />
 
-          {/* Active balls layer keyed by gameId so new games mount cleanly */}
-          <div key={gameId} style={{ position: 'absolute', inset: 0 }}>
-            {activeBalls.map((ball) => {
-              const entry = palette[ball.color];
-              const key = posKey(ball.row, ball.col);
-              const isSelected = selectedKeys.has(key);
-              const isHinted = isFuturistic && hintKeys.has(key);
+            {/* Active balls layer keyed by gameId so new games mount cleanly */}
+            <div key={gameId} style={{ position: 'absolute', inset: 0 }}>
+              {activeBalls.map((ball) => {
+                const entry = palette[ball.color];
+                const key = posKey(ball.row, ball.col);
+                const isSelected = selectedKeys.has(key);
 
-              return (
-                <div
-                  key={ball.id}
-                  className="ball-track-x"
-                  style={{
-                    width: cellSize,
-                    height: cellSize,
-                    transform: `translate3d(${ball.col * cellSize}px, 0, 0)`,
-                  }}
-                >
+                return (
                   <div
-                    className="ball-track-y"
+                    key={ball.id}
+                    className="ball-track-x"
                     style={{
-                      transform: `translate3d(0, ${ball.row * cellSize}px, 0)`,
+                      width: cellSize,
+                      height: cellSize,
+                      transform: `translate3d(${ball.col * cellSize}px, 0, 0)`,
                     }}
                   >
+                    <div
+                      className="ball-track-y"
+                      style={{
+                        transform: `translate3d(0, ${ball.row * cellSize}px, 0)`,
+                      }}
+                    >
+                      {isRetro ? (
+                        <div
+                          className={`retro-ball-wrap ${isSelected ? 'is-selected' : ''}`}
+                          data-row={ball.row}
+                          data-col={ball.col}
+                          data-color={ball.color}
+                        >
+                          <img
+                            className="retro-ball-sprite"
+                            src={getRetroBallSprite(
+                              ball.color,
+                              isSelected,
+                              retroColorMode,
+                              entry.hex,
+                              retroLcdTint,
+                            )}
+                            alt=""
+                            draggable={false}
+                          />
+                          {showPatterns && <BallGlyph color={ball.color} />}
+                        </div>
+                      ) : (
+                        <div
+                          className={`ball-disc ${isSelected ? 'is-selected' : ''}`}
+                          data-row={ball.row}
+                          data-col={ball.col}
+                          data-color={ball.color}
+                          style={
+                            {
+                              '--ball-base': entry.hex,
+                              '--ball-light': entry.lightTop,
+                              '--ball-shade': entry.shadeBottom,
+                            } as React.CSSProperties
+                          }
+                        >
+                          {showPatterns && <BallGlyph color={ball.color} />}
+                        </div>
+                      )}
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+
+            {/* Ephemeral pop-out / LCD-flash ghost layer for cleared balls */}
+            {ghostBursts.map((burst) =>
+              burst.balls.map((ball) => {
+                const entry = palette[ball.color];
+                return (
+                  <div
+                    key={`${burst.burstId}-${ball.id}`}
+                    className="ball-ghost"
+                    style={
+                      {
+                        width: cellSize,
+                        height: cellSize,
+                        '--gx': `${ball.col * cellSize}px`,
+                        '--gy': `${ball.row * cellSize}px`,
+                      } as React.CSSProperties
+                    }
+                  >
                     {isRetro ? (
-                      <div
-                        className={`retro-ball-wrap ${isSelected ? 'is-selected' : ''}`}
-                        data-row={ball.row}
-                        data-col={ball.col}
-                        data-color={ball.color}
-                      >
-                        <img
-                          className="retro-ball-sprite"
-                          src={getRetroBallSprite(
-                            ball.color,
-                            isSelected,
-                            retroColorMode,
-                            entry.hex,
-                            retroLcdTint,
-                          )}
-                          alt=""
-                          draggable={false}
-                        />
-                        {showPatterns && <BallGlyph color={ball.color} />}
-                      </div>
+                      <img
+                        className="retro-ball-sprite"
+                        src={getRetroBallSprite(
+                          ball.color,
+                          true,
+                          retroColorMode,
+                          entry.hex,
+                          retroLcdTint,
+                        )}
+                        alt=""
+                        draggable={false}
+                      />
                     ) : (
                       <div
-                        className={`ball-disc ${isFuturistic ? 'is-3d' : ''} ${
-                          isSelected ? 'is-selected' : ''
-                        } ${isHinted ? 'is-hinted' : ''}`}
-                        data-row={ball.row}
-                        data-col={ball.col}
-                        data-color={ball.color}
+                        className="ball-disc"
                         style={
                           {
                             '--ball-base': entry.hex,
@@ -291,96 +345,11 @@ export function GameBoard({
                       </div>
                     )}
                   </div>
-                </div>
-              );
-            })}
+                );
+              }),
+            )}
           </div>
-
-          {/* Ephemeral pop-out / LCD-flash ghost layer for cleared balls */}
-          {ghostBursts.map((burst) =>
-            burst.balls.map((ball) => {
-              const entry = palette[ball.color];
-              return (
-                <div
-                  key={`${burst.burstId}-${ball.id}`}
-                  className="ball-ghost"
-                  style={
-                    {
-                      width: cellSize,
-                      height: cellSize,
-                      '--gx': `${ball.col * cellSize}px`,
-                      '--gy': `${ball.row * cellSize}px`,
-                    } as React.CSSProperties
-                  }
-                >
-                  {isRetro ? (
-                    <img
-                      className="retro-ball-sprite"
-                      src={getRetroBallSprite(
-                        ball.color,
-                        true,
-                        retroColorMode,
-                        entry.hex,
-                        retroLcdTint,
-                      )}
-                      alt=""
-                      draggable={false}
-                    />
-                  ) : (
-                    <div
-                      className={`ball-disc ${isFuturistic ? 'is-3d' : ''}`}
-                      style={
-                        {
-                          '--ball-base': entry.hex,
-                          '--ball-light': entry.lightTop,
-                          '--ball-shade': entry.shadeBottom,
-                        } as React.CSSProperties
-                      }
-                    >
-                      {showPatterns && <BallGlyph color={ball.color} />}
-                    </div>
-                  )}
-                </div>
-              );
-            }),
-          )}
-
-          {/* Hardware-accelerated additive 2D Canvas FX engine (zero DOM churn) */}
-          <CyberpunkFxCanvas
-            ref={fxCanvasRef}
-            width={boardW}
-            height={boardH}
-            cellSize={cellSize}
-            active={isFuturistic}
-          />
-
-          {/* Floating Score, Chain & Combo Callout Popups */}
-          {isFuturistic &&
-            popups.map((pop) => (
-              <div
-                key={`pop-${pop.id}`}
-                className={`fx-popup ${pop.isChain ? 'is-chain' : ''}`}
-                style={
-                  {
-                    left: Math.min(
-                      boardW - 56,
-                      Math.max(56, pop.col * cellSize),
-                    ),
-                    top: Math.min(
-                      boardH - 26,
-                      Math.max(26, pop.row * cellSize),
-                    ),
-                    '--pop-color': pop.color,
-                  } as React.CSSProperties
-                }
-              >
-                <span className="fx-popup-points">{pop.pointsText}</span>
-                {pop.label && (
-                  <span className="fx-popup-label">{pop.label}</span>
-                )}
-              </div>
-            ))}
-        </div>
+        )}
       </div>
 
       {/* Optional game-over overlay spans the full board zone */}

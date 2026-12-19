@@ -25,9 +25,18 @@ export function getDimensionsFromBoard(board: Board): BoardDimensions {
   return { cols, rows };
 }
 
+export type SpecialBallType =
+  | 'bomb'
+  | 'laser'
+  | 'infect'
+  | 'prism'
+  | 'vortex'
+  | 'chrono';
+
 export interface Ball {
   readonly id: number;
   readonly color: ColorId;
+  readonly special?: SpecialBallType;
 }
 
 export type Cell = Ball | null;
@@ -49,6 +58,7 @@ export interface RemovedBall {
   readonly color: ColorId;
   readonly row: number;
   readonly col: number;
+  readonly special?: SpecialBallType;
 }
 
 export interface MoveResult {
@@ -448,4 +458,464 @@ export function getComboWindowMs(streak: number): number {
     BASE_COMBO_WINDOW_MS * Math.pow(COMBO_WINDOW_DECAY_RATE, streak - 1);
   return Math.max(MIN_COMBO_WINDOW_MS, Math.round(decayed));
 }
+
+/* ==========================================================================
+   INFINITE ARCADE MODE (Top-Drop Refill + 6 Special Power Balls)
+   ========================================================================== */
+
+export const INFINITE_MIN_DURATION_SEC = 30;
+export const INFINITE_MAX_DURATION_SEC = 1200; // 20 minutes
+export const INFINITE_DEFAULT_DURATION_SEC = 120; // 2 minutes
+export const CHRONO_BONUS_SEC = 5;
+const MAX_ACTIVE_SPECIALS = 11;
+
+export interface SpecialBallMeta {
+  readonly label: string;
+  readonly shortDesc: string;
+  readonly accent: string;
+}
+
+export const SPECIAL_BALL_META: Record<SpecialBallType, SpecialBallMeta> = {
+  bomb: {
+    label: 'Bombe Plasma',
+    shortDesc: 'Explosion zone 3×3',
+    accent: '#FF4B6E',
+  },
+  laser: {
+    label: 'Rayon Croix',
+    shortDesc: 'Vaporise ligne + colonne',
+    accent: '#00F0FF',
+  },
+  infect: {
+    label: 'Contamination',
+    shortDesc: 'Convertit la zone 5×5 en sa couleur',
+    accent: '#39FF14',
+  },
+  prism: {
+    label: 'Fusion Prisme',
+    shortDesc: 'Fusionne tous les groupes voisins',
+    accent: '#FFE14D',
+  },
+  vortex: {
+    label: 'Vortex Couleur',
+    shortDesc: 'Détruit toute cette couleur',
+    accent: '#D946EF',
+  },
+  chrono: {
+    label: 'Cristal Chrono',
+    shortDesc: 'Explosion 3×3 + 5 s',
+    accent: '#38BDF8',
+  },
+};
+
+export interface TriggeredSpecial {
+  readonly type: SpecialBallType;
+  readonly row: number;
+  readonly col: number;
+  readonly color: ColorId;
+}
+
+export interface InfiniteMoveResult {
+  readonly board: Board;
+  readonly removed: RemovedBall[];
+  readonly contaminated: Position[];
+  readonly triggeredSpecials: TriggeredSpecial[];
+  readonly timeBonusSec: number;
+  readonly groupSize: number;
+  readonly movePoints: number;
+  readonly wasContaminationOnly: boolean;
+}
+
+export function getNextBallId(board: Board): number {
+  let maxId = 0;
+  for (let r = 0; r < board.length; r++) {
+    const row = board[r];
+    for (let c = 0; c < row.length; c++) {
+      const cell = row[c];
+      if (cell && cell.id > maxId) {
+        maxId = cell.id;
+      }
+    }
+  }
+  return maxId + 1;
+}
+
+export function countSpecialBalls(board: Board): number {
+  let count = 0;
+  for (let r = 0; r < board.length; r++) {
+    const row = board[r];
+    for (let c = 0; c < row.length; c++) {
+      if (row[c]?.special) count++;
+    }
+  }
+  return count;
+}
+
+export function pickWeightedSpecial(
+  rng: () => number = Math.random,
+): SpecialBallType {
+  const roll = rng();
+  if (roll < 0.25) return 'bomb';
+  if (roll < 0.46) return 'laser';
+  if (roll < 0.67) return 'infect';
+  if (roll < 0.81) return 'prism';
+  if (roll < 0.92) return 'vortex';
+  return 'chrono';
+}
+
+/**
+ * Creates a fresh Infinite Mode board pre-seeded with 5 varied starter
+ * special balls spread across the grid so special mechanics shine immediately.
+ */
+export function createInfiniteBoard(
+  colorCount: ColorCount = 4,
+  layout: BoardLayout = 'landscape',
+  rng: () => number = Math.random,
+): Board {
+  const board = createBoard(colorCount, layout, rng);
+  const { cols, rows } = getDimensionsFromBoard(board);
+  const starters: SpecialBallType[] = ['bomb', 'laser', 'infect', 'prism', 'vortex'];
+  const used = new Set<string>();
+
+  for (let i = 0; i < starters.length; i++) {
+    let r = Math.floor(((i + 0.5) / starters.length) * rows);
+    let c = Math.floor(rng() * cols);
+    let tries = 0;
+    while (used.has(posKey(r, c)) && tries < 20) {
+      r = Math.floor(rng() * rows);
+      c = Math.floor(rng() * cols);
+      tries++;
+    }
+    used.add(posKey(r, c));
+    const existing = board[r][c];
+    if (existing) {
+      board[r][c] = { ...existing, special: starters[i] };
+    }
+  }
+
+  return board;
+}
+
+function collectSpecialBlastPositions(
+  board: Board,
+  row: number,
+  col: number,
+  type: SpecialBallType,
+  color: ColorId,
+  comboStreak: number,
+): Position[] {
+  const { cols, rows } = getDimensionsFromBoard(board);
+  const out: Position[] = [];
+  const seen = new Set<string>();
+  const add = (r: number, c: number) => {
+    if (!isInBounds(r, c, rows, cols)) return;
+    if (!board[r][c]) return;
+    const k = posKey(r, c);
+    if (seen.has(k)) return;
+    seen.add(k);
+    out.push({ row: r, col: c });
+  };
+
+  if (type === 'bomb' || type === 'chrono') {
+    const radius = type === 'bomb' && comboStreak >= 8 ? 2 : 1;
+    for (let dr = -radius; dr <= radius; dr++) {
+      for (let dc = -radius; dc <= radius; dc++) {
+        add(row + dr, col + dc);
+      }
+    }
+  } else if (type === 'laser') {
+    for (let c = 0; c < cols; c++) add(row, c);
+    for (let r = 0; r < rows; r++) add(r, col);
+  } else if (type === 'vortex') {
+    add(row, col);
+    for (let r = 0; r < rows; r++) {
+      for (let c = 0; c < cols; c++) {
+        if (board[r][c]?.color === color) {
+          add(r, c);
+        }
+      }
+    }
+  } else if (type === 'prism') {
+    add(row, col);
+    for (const [dr, dc] of ORTHOGONAL_DIRS) {
+      const nr = row + dr;
+      const nc = col + dc;
+      if (isInBounds(nr, nc, rows, cols) && board[nr][nc]) {
+        const grp = findConnectedGroup(board, nr, nc);
+        for (const p of grp) add(p.row, p.col);
+      }
+    }
+  } else if (type === 'infect') {
+    for (let dr = -2; dr <= 2; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        add(row + dr, col + dc);
+      }
+    }
+  }
+
+  return out;
+}
+
+/**
+ * Returns the highlighted preview cells when tapping a cell in Infinite mode
+ * (in 2-tap mode). Special balls highlight their exact blast/contamination zone!
+ */
+export function previewInfiniteSelection(
+  board: Board,
+  row: number,
+  col: number,
+  comboStreak = 1,
+): Position[] {
+  const { cols, rows } = getDimensionsFromBoard(board);
+  if (!isInBounds(row, col, rows, cols)) return [];
+  const ball = board[row][col];
+  if (!ball) return [];
+  if (ball.special) {
+    return collectSpecialBlastPositions(
+      board,
+      row,
+      col,
+      ball.special,
+      ball.color,
+      comboStreak,
+    );
+  }
+  const group = findConnectedGroup(board, row, col);
+  return group.length >= 2 ? group : [];
+}
+
+/**
+ * Applies downward vertical gravity in every column (no left column shift)
+ * and refills all top empty cells with newly generated balls falling from above.
+ */
+export function refillBoardFromTop(
+  board: Board,
+  colorCount: ColorCount,
+  options?: {
+    rewardCol?: number;
+    rewardSpecial?: SpecialBallType;
+    spawnSpecialChance?: number;
+    rng?: () => number;
+  },
+): Board {
+  const rng = options?.rng ?? Math.random;
+  const spawnSpecialChance = options?.spawnSpecialChance ?? 0.062;
+  const { cols, rows } = getDimensionsFromBoard(board);
+  const afterGravity = applyGravity(board);
+  let nextId = getNextBallId(afterGravity);
+  let activeSpecials = countSpecialBalls(afterGravity);
+  let rewardPlaced = false;
+
+  for (let c = 0; c < cols; c++) {
+    for (let r = rows - 1; r >= 0; r--) {
+      if (afterGravity[r][c] === null) {
+        const color = Math.floor(rng() * colorCount) as ColorId;
+        let special: SpecialBallType | undefined;
+
+        if (
+          !rewardPlaced &&
+          options?.rewardSpecial &&
+          options.rewardCol === c
+        ) {
+          special = options.rewardSpecial;
+          rewardPlaced = true;
+          activeSpecials++;
+        } else if (
+          activeSpecials < MAX_ACTIVE_SPECIALS &&
+          rng() < spawnSpecialChance
+        ) {
+          special = pickWeightedSpecial(rng);
+          activeSpecials++;
+        }
+
+        afterGravity[r][c] = special
+          ? { id: nextId++, color, special }
+          : { id: nextId++, color };
+      }
+    }
+  }
+
+  // Deadlock protection: never let Infinite mode run out of moves before timer ends
+  if (!hasValidMoves(afterGravity) && countSpecialBalls(afterGravity) === 0) {
+    const midR = Math.floor(rows / 2);
+    const midC = Math.floor(cols / 2);
+    const b1 = afterGravity[midR][midC];
+    if (b1) afterGravity[midR][midC] = { ...b1, special: 'bomb' };
+    const b2 = afterGravity[Math.max(0, midR - 1)][Math.max(0, midC - 1)];
+    if (b2) afterGravity[Math.max(0, midR - 1)][Math.max(0, midC - 1)] = { ...b2, special: 'infect' };
+  }
+
+  return afterGravity;
+}
+
+/**
+ * Executes a move in Infinite Arcade mode:
+ * - Tapping a Contamination ball (`infect`) mutates the 5×5 neighborhood into its color.
+ * - Tapping any other special ball (`bomb`, `laser`, `prism`, `vortex`, `chrono`) or a
+ *   valid normal group (>= 2) destroys all affected cells, chains into any special balls
+ *   caught in the blast, then drops existing balls down and refills from the top.
+ */
+export function executeInfiniteMove(
+  board: Board,
+  row: number,
+  col: number,
+  colorCount: ColorCount,
+  comboStreak = 1,
+  rng: () => number = Math.random,
+): InfiniteMoveResult | null {
+  const { cols, rows } = getDimensionsFromBoard(board);
+  if (!isInBounds(row, col, rows, cols)) return null;
+  const startBall = board[row][col];
+  if (!startBall) return null;
+
+  // Special case 1: Direct activation of Contamination (`infect`)
+  if (startBall.special === 'infect') {
+    const working = cloneBoard(board);
+    const targetColor = startBall.color;
+    const contaminated: Position[] = [];
+    for (let dr = -2; dr <= 2; dr++) {
+      for (let dc = -2; dc <= 2; dc++) {
+        const nr = row + dr;
+        const nc = col + dc;
+        if (!isInBounds(nr, nc, rows, cols)) continue;
+        const cell = working[nr][nc];
+        if (!cell) continue;
+        if (nr === row && nc === col) {
+          working[nr][nc] = { id: cell.id, color: targetColor };
+          contaminated.push({ row: nr, col: nc });
+        } else if (!cell.special) {
+          working[nr][nc] = { id: cell.id, color: targetColor };
+          contaminated.push({ row: nr, col: nc });
+        }
+      }
+    }
+    return {
+      board: working,
+      removed: [],
+      contaminated,
+      triggeredSpecials: [
+        { type: 'infect', row, col, color: startBall.color },
+      ],
+      timeBonusSec: 0,
+      groupSize: contaminated.length,
+      movePoints: contaminated.length * 4,
+      wasContaminationOnly: true,
+    };
+  }
+
+  // Initial seed positions (either a special ability or a normal >=2 group)
+  const initialSeeds: Position[] = startBall.special
+    ? [{ row, col }]
+    : findConnectedGroup(board, row, col);
+
+  if (!startBall.special && initialSeeds.length < 2) {
+    return null;
+  }
+
+  const destroyedKeys = new Set<string>();
+  const triggeredKeys = new Set<string>();
+  const triggeredSpecials: TriggeredSpecial[] = [];
+  const queue: Position[] = [];
+  let timeBonusSec = 0;
+
+  const markDestroyed = (r: number, c: number) => {
+    if (!isInBounds(r, c, rows, cols)) return;
+    const cell = board[r][c];
+    if (!cell) return;
+    const k = posKey(r, c);
+    if (!destroyedKeys.has(k)) {
+      destroyedKeys.add(k);
+      if (cell.special && !triggeredKeys.has(k)) {
+        queue.push({ row: r, col: c });
+      }
+    }
+  };
+
+  for (const p of initialSeeds) {
+    markDestroyed(p.row, p.col);
+  }
+
+  // Chained special cascade: any special ball caught inside a blast also fires!
+  while (queue.length > 0) {
+    const pos = queue.shift()!;
+    const k = posKey(pos.row, pos.col);
+    if (triggeredKeys.has(k)) continue;
+    const cell = board[pos.row][pos.col];
+    if (!cell?.special) continue;
+
+    triggeredKeys.add(k);
+    triggeredSpecials.push({
+      type: cell.special,
+      row: pos.row,
+      col: pos.col,
+      color: cell.color,
+    });
+
+    if (cell.special === 'chrono') {
+      timeBonusSec += CHRONO_BONUS_SEC;
+    }
+
+    // If an infect ball is caught inside a blast, it pops a 3x3 bio-burst
+    const effectiveType: SpecialBallType =
+      cell.special === 'infect' ? 'bomb' : cell.special;
+    const affected = collectSpecialBlastPositions(
+      board,
+      pos.row,
+      pos.col,
+      effectiveType,
+      cell.color,
+      comboStreak,
+    );
+    for (const p of affected) {
+      markDestroyed(p.row, p.col);
+    }
+  }
+
+  const working = cloneBoard(board);
+  const removed: RemovedBall[] = [];
+  for (const key of destroyedKeys) {
+    const [rs, cs] = key.split(',');
+    const r = Number(rs);
+    const c = Number(cs);
+    const cell = working[r][c];
+    if (cell) {
+      removed.push({
+        id: cell.id,
+        color: cell.color,
+        row: r,
+        col: c,
+        special: cell.special,
+      });
+      working[r][c] = null;
+    }
+  }
+
+  // Reward skilled large clears (>= 7 normal balls) with a fresh special ball dropping into that column
+  const rewardSpecial: SpecialBallType | undefined =
+    !startBall.special && initialSeeds.length >= 7
+      ? pickWeightedSpecial(rng)
+      : undefined;
+
+  const refilled = refillBoardFromTop(working, colorCount, {
+    rewardCol: col,
+    rewardSpecial,
+    rng,
+  });
+
+  // Score: Psion quadratic base + bonus per triggered special
+  const baseScore = calculateGroupScore(removed.length);
+  const specialBonus = triggeredSpecials.length * 35;
+
+  return {
+    board: refilled,
+    removed,
+    contaminated: [],
+    triggeredSpecials,
+    timeBonusSec,
+    groupSize: removed.length,
+    movePoints: baseScore + specialBonus,
+    wasContaminationOnly: false,
+  };
+}
+
 

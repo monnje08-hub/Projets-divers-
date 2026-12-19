@@ -64,7 +64,20 @@ export function HighScoresModal({
     setConfirmClear(false);
   };
 
-  const modeLabel = `${selectedVariant === 'futuristic' ? 'Futuriste 3D · ' : ''}${selectedColorCount} couleurs · ${
+  const formatDurationShort = (sec: number): string => {
+    if (sec < 60) return `${sec}s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return s > 0 ? `${m}m${s}s` : `${m}m`;
+  };
+
+  const modeLabel = `${
+    selectedVariant === 'infinite'
+      ? 'Infini · '
+      : selectedVariant === 'futuristic'
+        ? 'Vaporwave 3D · '
+        : ''
+  }${selectedColorCount} couleurs · ${
     selectedLayout === 'portrait' ? 'Vertical (10×20)' : 'Horizontal (20×10)'
   }`;
 
@@ -103,7 +116,7 @@ export function HighScoresModal({
         </div>
 
         <div className="modal-body">
-          {/* Classic vs Futuristic leaderboard separation */}
+          {/* Classic vs Vaporwave 3D vs Infinite leaderboard separation */}
           <div className="scores-filters">
             <div
               className="segmented-control"
@@ -128,7 +141,17 @@ export function HighScoresModal({
                 className={`segmented-btn ${selectedVariant === 'futuristic' ? 'is-active' : ''}`}
                 onClick={() => handleSelectVariant('futuristic')}
               >
-                Futuriste 3D
+                Vaporwave 3D
+              </button>
+              <button
+                id="scores-tab-infinite"
+                type="button"
+                role="tab"
+                aria-selected={selectedVariant === 'infinite'}
+                className={`segmented-btn ${selectedVariant === 'infinite' ? 'is-active' : ''}`}
+                onClick={() => handleSelectVariant('infinite')}
+              >
+                Infini ∞
               </button>
             </div>
 
@@ -220,7 +243,13 @@ export function HighScoresModal({
                           Vidé
                         </span>
                       )}
-                      {selectedVariant === 'futuristic' &&
+                      {selectedVariant === 'infinite' && entry.durationSec && (
+                        <span className="score-tag" style={{ marginLeft: 5 }}>
+                          {formatDurationShort(entry.durationSec)}
+                        </span>
+                      )}
+                      {(selectedVariant === 'futuristic' ||
+                        selectedVariant === 'infinite') &&
                         entry.maxCombo &&
                         entry.maxCombo >= 2 && (
                           <span

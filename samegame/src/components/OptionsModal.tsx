@@ -88,14 +88,17 @@ export function OptionsModal({
     if (settings.theme === 'retro' && settings.colorCount === 3) {
       patch.colorCount = 4;
     }
-    if (settings.theme === 'futuristic' && isCyberpunkColors) {
+    if (
+      (settings.theme === 'futuristic' || settings.theme === 'infinite') &&
+      isCyberpunkColors
+    ) {
       patch.customColors = [...DEFAULT_CUSTOM_COLORS];
     }
     onUpdateSettings(patch);
   };
 
-  const handleSelectFuturisticTheme = () => {
-    const patch: Partial<GameSettings> = { theme: 'futuristic' };
+  const handleSelectVaporwaveTheme = (target: 'futuristic' | 'infinite') => {
+    const patch: Partial<GameSettings> = { theme: target };
     if (settings.theme === 'retro' && settings.colorCount === 3) {
       patch.colorCount = 4;
     }
@@ -104,6 +107,15 @@ export function OptionsModal({
     }
     onUpdateSettings(patch);
   };
+
+  const isInfinite = settings.theme === 'infinite';
+  const formatDurationLabel = (sec: number): string => {
+    if (sec < 60) return `${sec} s`;
+    const m = Math.floor(sec / 60);
+    const s = sec % 60;
+    return s > 0 ? `${m} min ${s} s` : `${m} min`;
+  };
+  const DURATION_PRESETS = [30, 60, 120, 300, 600, 1200] as const;
 
   return (
     <div
@@ -140,18 +152,18 @@ export function OptionsModal({
         </div>
 
         <div className="modal-body">
-          {/* 1. Style / Thème */}
+          {/* 1. Style & Mode de jeu */}
           <div className="option-row is-stacked-compact">
             <div className="option-info">
-              <span className="option-label">Style visuel</span>
+              <span className="option-label">Style &amp; mode de jeu</span>
               <span className="option-hint">
-                Mat, Rétro Psion (3 teintes) ou Futuriste 3D (néon &amp; chaînes)
+                Mat, Rétro Psion, Vaporwave 3D ou Infini (chrono &amp; pouvoirs)
               </span>
             </div>
             <div
               className="segmented-control is-theme-grid"
               role="radiogroup"
-              aria-label="Style visuel"
+              aria-label="Style visuel et mode de jeu"
             >
               <button
                 id="opt-theme-light"
@@ -195,12 +207,92 @@ export function OptionsModal({
                 role="radio"
                 aria-checked={settings.theme === 'futuristic'}
                 className={`segmented-btn ${settings.theme === 'futuristic' ? 'is-active' : ''}`}
-                onClick={handleSelectFuturisticTheme}
+                onClick={() => handleSelectVaporwaveTheme('futuristic')}
               >
-                Futuriste 3D
+                Vaporwave 3D
+              </button>
+              <button
+                id="opt-theme-infinite"
+                type="button"
+                role="radio"
+                aria-checked={settings.theme === 'infinite'}
+                className={`segmented-btn is-infinite-btn ${settings.theme === 'infinite' ? 'is-active' : ''}`}
+                onClick={() => handleSelectVaporwaveTheme('infinite')}
+              >
+                Infini ∞
               </button>
             </div>
           </div>
+
+          {/* 1b. Paramètres du Mode Infini (Timer 30s -> 20min + Billes spéciales) */}
+          {isInfinite && (
+            <div className="palette-card infinite-config-card">
+              <div className="palette-card-header">
+                <span className="option-label" style={{ fontSize: 12 }}>
+                  Durée du chrono Infini
+                </span>
+                <span className="infinite-duration-value">
+                  {formatDurationLabel(settings.infiniteDurationSec)}
+                </span>
+              </div>
+
+              <div className="preset-chips" aria-label="Durées rapides">
+                {DURATION_PRESETS.map((sec) => (
+                  <button
+                    key={sec}
+                    id={`opt-duration-${sec}`}
+                    type="button"
+                    className={`preset-chip ${settings.infiniteDurationSec === sec ? 'is-active' : ''}`}
+                    onClick={() =>
+                      onUpdateSettings({ infiniteDurationSec: sec })
+                    }
+                  >
+                    {formatDurationLabel(sec)}
+                  </button>
+                ))}
+              </div>
+
+              <label className="hsl-slider-row infinite-slider-row">
+                <span className="hsl-label">30 s</span>
+                <input
+                  id="opt-infinite-duration-slider"
+                  type="range"
+                  min={30}
+                  max={1200}
+                  step={30}
+                  value={settings.infiniteDurationSec}
+                  className="hsl-range infinite-duration-range"
+                  onChange={(e) =>
+                    onUpdateSettings({
+                      infiniteDurationSec: Number(e.target.value),
+                    })
+                  }
+                />
+                <span className="hsl-value">20 min</span>
+              </label>
+
+              <div className="specials-legend" aria-label="Billes spéciales">
+                <span className="special-pill" style={{ '--sp-accent': '#FF4B6E' } as React.CSSProperties}>
+                  Bombe 3×3
+                </span>
+                <span className="special-pill" style={{ '--sp-accent': '#00F0FF' } as React.CSSProperties}>
+                  Laser Croix
+                </span>
+                <span className="special-pill" style={{ '--sp-accent': '#39FF14' } as React.CSSProperties}>
+                  Contamination 5×5
+                </span>
+                <span className="special-pill" style={{ '--sp-accent': '#FFE14D' } as React.CSSProperties}>
+                  Fusion Prisme
+                </span>
+                <span className="special-pill" style={{ '--sp-accent': '#D946EF' } as React.CSSProperties}>
+                  Vortex Couleur
+                </span>
+                <span className="special-pill" style={{ '--sp-accent': '#38BDF8' } as React.CSSProperties}>
+                  Chrono +5 s
+                </span>
+              </div>
+            </div>
+          )}
 
           {/* 2. Orientation & format de grille */}
           <div className="option-row">
@@ -525,6 +617,7 @@ export function OptionsModal({
             </div>
             <div className="segmented-control" role="radiogroup" aria-label="Mode de validation">
               <button
+                id="opt-tap-2"
                 type="button"
                 role="radio"
                 aria-checked={settings.tapMode === 'two-tap'}
@@ -534,6 +627,7 @@ export function OptionsModal({
                 2 taps (Psion)
               </button>
               <button
+                id="opt-tap-1"
                 type="button"
                 role="radio"
                 aria-checked={settings.tapMode === 'one-tap'}
@@ -582,8 +676,9 @@ export function OptionsModal({
               <span className="option-hint">
                 {isRetro
                   ? 'Bip piézo Psion EPOC32 synthétisé'
-                  : settings.theme === 'futuristic'
-                    ? 'Accords cristallins & combos harmoniques'
+                  : settings.theme === 'futuristic' ||
+                      settings.theme === 'infinite'
+                    ? 'Synthwave, lasers & accords plasma'
                     : 'Clic mécanique synthétisé'}
               </span>
             </div>

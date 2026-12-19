@@ -8,6 +8,8 @@ interface GameOverOverlayProps {
   colorCount: ColorCount;
   boardLayout: BoardLayout;
   isFuturistic: boolean;
+  isInfinite?: boolean;
+  durationSec?: number;
   maxCombo: number;
   isBoardCleared: boolean;
   highScoreRank: number | null;
@@ -21,12 +23,21 @@ interface GameOverOverlayProps {
 
 const numberFormatter = new Intl.NumberFormat('fr-FR');
 
+function formatDurationBadge(sec: number): string {
+  if (sec < 60) return `Chrono ${sec} s`;
+  const m = Math.floor(sec / 60);
+  const s = sec % 60;
+  return s > 0 ? `Chrono ${m} min ${s} s` : `Chrono ${m} min`;
+}
+
 export function GameOverOverlay({
   score,
   remainingBalls,
   colorCount,
   boardLayout,
   isFuturistic,
+  isInfinite = false,
+  durationSec,
   maxCombo,
   isBoardCleared,
   highScoreRank,
@@ -40,7 +51,13 @@ export function GameOverOverlay({
   const [nameInput, setNameInput] = useState(initialPlayerName);
   const [savedNotice, setSavedNotice] = useState(false);
 
-  const modeSummary = `${isFuturistic ? 'Futuriste 3D · ' : ''}${colorCount}c · ${
+  const modeSummary = `${
+    isInfinite
+      ? 'Infini ∞ · '
+      : isFuturistic
+        ? 'Vaporwave 3D · '
+        : ''
+  }${colorCount}c · ${
     boardLayout === 'portrait' ? 'Vertical 10×20' : 'Horizontal 20×10'
   }`;
 
@@ -60,18 +77,30 @@ export function GameOverOverlay({
       <div className="gameover-card">
         <div className="gameover-header">
           <span className="gameover-kicker">
-            {isBoardCleared ? 'Félicitations' : 'Plus aucun coup possible'} ·{' '}
-            {modeSummary}
+            {isInfinite
+              ? 'Chrono terminé'
+              : isBoardCleared
+                ? 'Félicitations'
+                : 'Plus aucun coup possible'}{' '}
+            · {modeSummary}
           </span>
           <h2 className="gameover-title">
-            {isBoardCleared ? 'Plateau entièrement vidé' : 'Partie terminée'}
+            {isInfinite
+              ? 'Temps écoulé !'
+              : isBoardCleared
+                ? 'Plateau entièrement vidé'
+                : 'Partie terminée'}
           </h2>
         </div>
 
         <div className="gameover-score">{numberFormatter.format(score)}</div>
 
         <div className="gameover-badges">
-          {isBoardCleared ? (
+          {isInfinite ? (
+            durationSec ? (
+              <span className="pill-badge">{formatDurationBadge(durationSec)}</span>
+            ) : null
+          ) : isBoardCleared ? (
             <span className="pill-badge is-success">Bonus +1 000 pts</span>
           ) : (
             <span className="pill-badge">
@@ -80,7 +109,7 @@ export function GameOverOverlay({
             </span>
           )}
 
-          {isFuturistic && maxCombo >= 2 && (
+          {(isFuturistic || isInfinite) && maxCombo >= 2 && (
             <span className="pill-badge is-accent">
               Combo max ×{maxCombo}
             </span>

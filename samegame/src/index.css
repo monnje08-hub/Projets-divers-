@@ -192,62 +192,61 @@
 }
 
 /* ==========================================================================
-   FUTURISTE 3D CYBERPUNK OVERDRIVE THEME (Neon Glass, Lighting & Chains)
+   VAPORWAVE / SYNTHWAVE 3D & INFINI THEME (Outrun Twilight, Neon & Canvas 60fps)
    ========================================================================== */
 
 [data-theme='futuristic'] {
-  --chassis-bg: #05070f;
-  --chassis-border: rgba(0, 232, 255, 0.18);
-  --board-bg: rgba(9, 13, 28, 0.82);
-  --board-grid: rgba(0, 232, 255, 0.085);
-  --board-frame-border: rgba(0, 232, 255, 0.34);
+  --chassis-bg: #0b0320;
+  --chassis-border: rgba(255, 46, 151, 0.24);
+  --board-bg: rgba(14, 5, 34, 0.88);
+  --board-grid: rgba(0, 240, 255, 0.09);
+  --board-frame-border: rgba(255, 46, 151, 0.45);
   --board-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.16),
-    inset 0 -1px 0 rgba(0, 0, 0, 0.55),
-    0 24px 60px rgba(0, 0, 0, 0.78),
-    0 0 24px rgba(0, 232, 255, 0.14);
+    0 20px 54px rgba(4, 0, 16, 0.82),
+    0 0 24px rgba(255, 46, 151, 0.2),
+    0 0 42px rgba(0, 240, 255, 0.12);
 
-  --sidebar-bg: rgba(8, 11, 24, 0.88);
-  --sidebar-divider: rgba(0, 232, 255, 0.16);
-  --readout-bg: rgba(5, 8, 18, 0.78);
-  --readout-border: rgba(0, 232, 255, 0.22);
-  --readout-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.55);
+  --sidebar-bg: #100528;
+  --sidebar-divider: rgba(255, 46, 151, 0.22);
+  --readout-bg: #09031a;
+  --readout-border: rgba(0, 240, 255, 0.28);
+  --readout-shadow: inset 0 2px 8px rgba(0, 0, 0, 0.6);
 
-  --ink-primary: #f2f7ff;
-  --ink-secondary: #a4b8dc;
-  --ink-muted: #657b9e;
+  --ink-primary: #fdf7ff;
+  --ink-secondary: #cbb8e8;
+  --ink-muted: #8b74b0;
 
-  --btn-bg: rgba(16, 24, 46, 0.82);
-  --btn-bg-hover: rgba(24, 38, 70, 0.94);
-  --btn-bg-active: rgba(12, 18, 36, 0.96);
-  --btn-border: rgba(0, 232, 255, 0.26);
+  --btn-bg: #1a0b3a;
+  --btn-bg-hover: #261152;
+  --btn-bg-active: #12062a;
+  --btn-border: rgba(0, 240, 255, 0.32);
   --btn-shadow:
-    0 6px 18px rgba(0, 0, 0, 0.42),
+    0 4px 14px rgba(0, 0, 0, 0.45),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --btn-disabled-bg: rgba(14, 19, 34, 0.55);
-  --btn-disabled-ink: #465778;
+  --btn-disabled-bg: #130829;
+  --btn-disabled-ink: #5a4678;
 
-  --accent-ink: #00e8ff;
-  --accent-soft: rgba(0, 232, 255, 0.16);
-  --badge-clear-bg: rgba(0, 255, 157, 0.18);
-  --badge-clear-ink: #6bffc8;
-  --badge-clear-border: rgba(0, 255, 157, 0.42);
+  --accent-ink: #00f0ff;
+  --accent-soft: rgba(255, 46, 151, 0.2);
+  --badge-clear-bg: rgba(0, 255, 168, 0.18);
+  --badge-clear-ink: #72ffcf;
+  --badge-clear-border: rgba(0, 255, 168, 0.44);
 
-  --selection-gap: rgba(5, 8, 18, 0.92);
+  --selection-gap: #09031a;
   --selection-ring: #ffffff;
   --ball-pattern-stroke: rgba(255, 255, 255, 0.92);
 
-  --modal-backdrop: rgba(3, 5, 12, 0.78);
-  --modal-bg: rgba(10, 14, 28, 0.95);
-  --modal-border: rgba(0, 232, 255, 0.28);
+  --modal-backdrop: rgba(6, 1, 18, 0.82);
+  --modal-bg: #12062c;
+  --modal-border: rgba(255, 46, 151, 0.42);
   --modal-shadow:
-    0 24px 64px rgba(0, 0, 0, 0.78),
-    0 0 26px rgba(0, 232, 255, 0.12),
+    0 24px 64px rgba(0, 0, 0, 0.86),
+    0 0 28px rgba(255, 46, 151, 0.18),
     inset 0 1px 0 rgba(255, 255, 255, 0.14);
-  --segment-bg: rgba(5, 8, 18, 0.85);
-  --segment-active-bg: rgba(0, 174, 214, 0.34);
-  --segment-active-shadow: 0 0 12px rgba(0, 232, 255, 0.32);
-  --danger-ink: #ff5588;
+  --segment-bg: #080216;
+  --segment-active-bg: linear-gradient(135deg, rgba(255, 46, 151, 0.45), rgba(0, 240, 255, 0.36));
+  --segment-active-shadow: 0 0 12px rgba(255, 46, 151, 0.35);
+  --danger-ink: #ff5c93;
 }
 
 *,
@@ -361,10 +360,62 @@ textarea {
 
 [data-theme='futuristic'] .app-shell {
   background:
-    radial-gradient(circle at 18% 14%, rgba(0, 232, 255, 0.22) 0%, transparent 48%),
-    radial-gradient(circle at 84% 86%, rgba(255, 42, 133, 0.2) 0%, transparent 50%),
-    radial-gradient(circle at 52% 52%, rgba(168, 85, 247, 0.1) 0%, transparent 62%),
-    linear-gradient(145deg, #05070f 0%, #0a1024 52%, #05070f 100%);
+    radial-gradient(circle at 20% 12%, rgba(0, 240, 255, 0.2) 0%, transparent 46%),
+    radial-gradient(circle at 82% 18%, rgba(255, 46, 151, 0.24) 0%, transparent 48%),
+    linear-gradient(
+      180deg,
+      #09021a 0%,
+      #160535 44%,
+      #2d084a 74%,
+      #120324 100%
+    );
+}
+
+/* Iconic Vaporwave Retro-Sliced Sunset Sun behind the board (pure CSS, zero blur!) */
+.vaporwave-sun {
+  position: absolute;
+  left: 50%;
+  top: 46%;
+  width: min(74vmin, 420px);
+  height: min(74vmin, 420px);
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  pointer-events: none;
+  opacity: 0.28;
+  background:
+    repeating-linear-gradient(
+      to bottom,
+      transparent 0 64%,
+      rgba(11, 3, 32, 0.85) 64% 66.5%,
+      transparent 66.5% 71%,
+      rgba(11, 3, 32, 0.85) 71% 74%,
+      transparent 74% 78.5%,
+      rgba(11, 3, 32, 0.88) 78.5% 82.5%,
+      transparent 82.5% 87%,
+      rgba(11, 3, 32, 0.92) 87% 92%,
+      transparent 92% 100%
+    ),
+    linear-gradient(180deg, #ffe359 0%, #ff7a45 38%, #ff2e97 74%, #9b1dff 100%);
+  box-shadow: 0 0 64px rgba(255, 46, 151, 0.32);
+}
+
+/* Outrun Synthwave Horizon Grid along the lower half of the board zone */
+.vaporwave-horizon-grid {
+  position: absolute;
+  left: -20%;
+  right: -20%;
+  bottom: -6%;
+  height: 46%;
+  pointer-events: none;
+  opacity: 0.34;
+  background-image:
+    linear-gradient(to right, rgba(255, 46, 151, 0.42) 1px, transparent 1px),
+    linear-gradient(to bottom, rgba(0, 240, 255, 0.38) 1px, transparent 1px);
+  background-size: 40px 26px;
+  transform: perspective(300px) rotateX(58deg);
+  transform-origin: center top;
+  mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.9) 45%, #000 100%);
+  -webkit-mask-image: linear-gradient(to bottom, transparent 0%, rgba(0, 0, 0, 0.9) 45%, #000 100%);
 }
 
 /* Dynamic ambient backlight aura (pure radial-gradient, zero GPU blur pass) */
@@ -373,12 +424,12 @@ textarea {
   inset: 0;
   pointer-events: none;
   background: radial-gradient(
-    ellipse 62% 58% at 50% 50%,
-    var(--fx-ambient, #00e8ff) 0%,
+    ellipse 60% 56% at 50% 50%,
+    var(--fx-ambient, #ff2e97) 0%,
     transparent 70%
   );
   opacity: 0.2;
-  transition: opacity 280ms ease;
+  transition: opacity 260ms ease;
 }
 
 .board-zone.overdrive-tier-2 .futuristic-aura {
@@ -391,42 +442,6 @@ textarea {
 
 .board-zone.overdrive-tier-4 .futuristic-aura {
   opacity: 0.4;
-}
-
-/* Subtle diagonal cyberpunk holographic light sweep (compositor-only transform) */
-.futuristic-scan-beam {
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  overflow: hidden;
-  opacity: 0.28;
-}
-
-.futuristic-scan-beam::after {
-  content: '';
-  position: absolute;
-  top: -35%;
-  left: -35%;
-  width: 38%;
-  height: 170%;
-  will-change: transform;
-  background: linear-gradient(
-    90deg,
-    transparent 0%,
-    rgba(0, 232, 255, 0.14) 50%,
-    transparent 100%
-  );
-  transform: rotate(24deg) translate3d(-180%, 0, 0);
-  animation: cyber-scan-sweep 8s linear infinite;
-}
-
-@keyframes cyber-scan-sweep {
-  0% {
-    transform: rotate(24deg) translate3d(-160%, 0, 0);
-  }
-  100% {
-    transform: rotate(24deg) translate3d(520%, 0, 0);
-  }
 }
 
 .board-frame {
@@ -451,9 +466,23 @@ textarea {
 
 [data-theme='futuristic'] .board-frame {
   border-radius: 14px;
-  background-color: rgba(8, 12, 26, 0.92);
-  border: 1.5px solid rgba(0, 232, 255, 0.38);
+  background: linear-gradient(
+    180deg,
+    rgba(13, 5, 34, 0.92) 0%,
+    rgba(22, 7, 48, 0.9) 100%
+  );
+  border: 1.5px solid rgba(255, 46, 151, 0.55);
+  box-shadow:
+    0 18px 46px rgba(4, 0, 18, 0.8),
+    0 0 22px rgba(255, 46, 151, 0.22),
+    0 0 38px rgba(0, 240, 255, 0.14);
   will-change: transform;
+}
+
+.vaporwave-board-canvas {
+  display: block;
+  touch-action: manipulation;
+  cursor: pointer;
 }
 
 /* Escalating Cyberpunk Overdrive Neon Frame Tiers (zero per-frame box-shadow repaint) */
@@ -2273,6 +2302,8 @@ textarea {
   align-items: center;
   justify-content: space-between;
   gap: 6px;
+  height: 20px;
+  min-height: 20px;
 }
 
 .combo-badge {
@@ -2280,41 +2311,38 @@ textarea {
   font-weight: 800;
   letter-spacing: 0.08em;
   color: #ffffff;
-  background: linear-gradient(90deg, #0099ff, #00e8ff);
+  background: linear-gradient(90deg, #0099ff, #00f0ff);
   padding: 2px 8px;
   border-radius: 999px;
-  box-shadow: 0 0 14px rgba(0, 232, 255, 0.65);
-  animation: combo-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1);
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.6);
+  animation: combo-pop 200ms cubic-bezier(0.34, 1.56, 0.64, 1);
   white-space: nowrap;
+  line-height: 1.2;
 }
 
 .combo-badge.is-tier-2 {
-  background: linear-gradient(90deg, #a855f7, #ff2a85);
-  box-shadow: 0 0 16px rgba(255, 42, 133, 0.72);
+  background: linear-gradient(90deg, #b54bff, #ff2e97);
+  box-shadow: 0 0 14px rgba(255, 46, 151, 0.72);
 }
 
 .combo-badge.is-tier-3 {
-  background: linear-gradient(90deg, #ff2a85, #ffb800);
-  box-shadow:
-    0 0 18px rgba(255, 184, 0, 0.78),
-    0 0 28px rgba(255, 42, 133, 0.45);
+  background: linear-gradient(90deg, #ff2e97, #ffb830);
+  box-shadow: 0 0 16px rgba(255, 184, 48, 0.78);
 }
 
 .combo-badge.is-tier-4 {
   background: linear-gradient(
     90deg,
-    #00e8ff,
-    #ff2a85,
-    #ffb800,
-    #00ff9d,
-    #00e8ff
+    #00f0ff,
+    #ff2e97,
+    #ffb830,
+    #00ffa8,
+    #00f0ff
   );
   background-size: 240% 100%;
-  box-shadow:
-    0 0 18px rgba(0, 232, 255, 0.8),
-    0 0 30px rgba(255, 42, 133, 0.65);
+  box-shadow: 0 0 16px rgba(0, 240, 255, 0.75);
   animation:
-    combo-pop 220ms cubic-bezier(0.34, 1.56, 0.64, 1),
+    combo-pop 200ms cubic-bezier(0.34, 1.56, 0.64, 1),
     prismatic-flow 1.4s linear infinite;
 }
 
@@ -2338,37 +2366,40 @@ textarea {
   }
 }
 
+/* Always mounted in Futuriste/Infini with fixed height so starting/ending a combo NEVER resizes the board! */
 .combo-bar-track {
   width: 100%;
-  height: 4.5px;
+  height: 5px;
   margin-top: 4px;
   border-radius: 999px;
-  background: rgba(0, 232, 255, 0.14);
+  background: rgba(255, 46, 151, 0.16);
   overflow: hidden;
+  opacity: 0;
+  transition: opacity 150ms ease;
+}
+
+.combo-bar-track.is-active {
+  opacity: 1;
 }
 
 .combo-bar-fill {
   width: 100%;
   height: 100%;
   transform-origin: left center;
-  background: linear-gradient(90deg, #00e8ff, #00ff9d);
-  box-shadow: 0 0 10px rgba(0, 232, 255, 0.8);
-  animation: combo-drain var(--combo-duration, 5200ms) linear forwards;
+  background: linear-gradient(90deg, #00f0ff, #00ffa8);
+  animation: combo-drain var(--combo-duration, 5000ms) linear forwards;
 }
 
 .combo-bar-fill.is-tier-2 {
-  background: linear-gradient(90deg, #a855f7, #ff2a85);
-  box-shadow: 0 0 12px rgba(255, 42, 133, 0.85);
+  background: linear-gradient(90deg, #b54bff, #ff2e97);
 }
 
 .combo-bar-fill.is-tier-3 {
-  background: linear-gradient(90deg, #ff2a85, #ffb800);
-  box-shadow: 0 0 12px rgba(255, 184, 0, 0.88);
+  background: linear-gradient(90deg, #ff2e97, #ffb830);
 }
 
 .combo-bar-fill.is-tier-4 {
-  background: linear-gradient(90deg, #00e8ff, #ff2a85, #ffb800, #00ff9d);
-  box-shadow: 0 0 14px rgba(0, 255, 157, 0.9);
+  background: linear-gradient(90deg, #00f0ff, #ff2e97, #ffb830, #00ffa8);
 }
 
 @keyframes combo-drain {
@@ -2380,12 +2411,121 @@ textarea {
   }
 }
 
+/* Infinite Arcade Mode Countdown Timer Pill */
+.infinite-timer-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: rgba(9, 3, 26, 0.92);
+  border: 1.5px solid rgba(0, 240, 255, 0.58);
+  color: #00f0ff;
+  font-size: 13px;
+  font-weight: 800;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.04em;
+  box-shadow: 0 0 12px rgba(0, 240, 255, 0.28);
+  flex-shrink: 0;
+}
+
+.infinite-timer-pill .timer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: #00ffa8;
+  opacity: 0.55;
+}
+
+.infinite-timer-pill.is-running .timer-dot {
+  opacity: 1;
+  box-shadow: 0 0 8px #00ffa8;
+}
+
+.infinite-timer-pill.is-urgent {
+  border-color: #ff2e97;
+  color: #ff6ea8;
+  box-shadow: 0 0 16px rgba(255, 46, 151, 0.65);
+  animation: timer-urgent-pulse 0.6s ease-in-out infinite;
+}
+
+.infinite-timer-pill.is-urgent .timer-dot {
+  background: #ff2e97;
+  box-shadow: 0 0 8px #ff2e97;
+}
+
+@keyframes timer-urgent-pulse {
+  0%, 100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.07);
+  }
+}
+
+/* Infinite Mode Settings Panel inside Options */
+.infinite-config-card {
+  border-color: rgba(255, 46, 151, 0.42);
+}
+
+.infinite-duration-value {
+  font-size: 12.5px;
+  font-weight: 800;
+  color: var(--accent-ink);
+  font-variant-numeric: tabular-nums;
+}
+
+.infinite-slider-row {
+  grid-template-columns: 36px 1fr 44px;
+}
+
+.infinite-duration-range {
+  background: linear-gradient(90deg, #00f0ff 0%, #b54bff 50%, #ff2e97 100%);
+}
+
+.specials-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 5px;
+  margin-top: 2px;
+}
+
+.special-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 2.5px 7px;
+  border-radius: 999px;
+  font-size: 10.5px;
+  font-weight: 700;
+  color: var(--ink-primary);
+  background: rgba(8, 2, 22, 0.72);
+  border: 1px solid var(--sp-accent, #00f0ff);
+}
+
+.special-pill::before {
+  content: '';
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--sp-accent, #00f0ff);
+}
+
 [data-theme='futuristic'] .sidebar {
-  background-color: rgba(8, 11, 24, 0.94);
+  background-color: var(--sidebar-bg);
 }
 
 [data-theme='futuristic'] .score-value {
-  text-shadow: 0 0 12px rgba(0, 232, 255, 0.28);
+  background: linear-gradient(180deg, #ffffff 15%, #b8f6ff 100%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+[data-theme='futuristic'] .gameover-backdrop {
+  backdrop-filter: none;
+  -webkit-backdrop-filter: none;
+  background-color: rgba(7, 2, 22, 0.8);
 }
 
 [data-theme='futuristic'] .tactile-btn,
@@ -2393,32 +2533,33 @@ textarea {
   border-radius: 10px;
 }
 
+[data-theme='futuristic'] .tactile-btn.is-primary {
+  background: linear-gradient(90deg, #ff2e97, #00d4ff);
+  color: #ffffff;
+  border-color: rgba(255, 255, 255, 0.25);
+  text-shadow: 0 1px 4px rgba(0, 0, 0, 0.35);
+}
+
 [data-theme='futuristic'] .tactile-btn:hover:not(:disabled),
 [data-theme='futuristic'] .icon-btn:hover:not(:disabled) {
-  border-color: rgba(0, 232, 255, 0.55);
+  border-color: rgba(255, 46, 151, 0.72);
   box-shadow:
-    0 6px 20px rgba(0, 0, 0, 0.45),
-    0 0 14px rgba(0, 232, 255, 0.24),
-    inset 0 1px 0 rgba(255, 255, 255, 0.2);
+    0 4px 16px rgba(0, 0, 0, 0.45),
+    0 0 14px rgba(255, 46, 151, 0.26);
 }
 
 [data-theme='futuristic'] .status-readout {
   border-radius: 10px;
 }
 
-[data-theme='futuristic'] .ball-ghost {
-  animation: futuristic-clear-pop 200ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
+[data-theme='futuristic'] .segmented-btn.is-active {
+  background: var(--segment-active-bg);
+  color: #ffffff;
 }
 
-@keyframes futuristic-clear-pop {
-  0% {
-    opacity: 0.95;
-    transform: translate3d(var(--gx), var(--gy), 0) scale(1.06);
-  }
-  100% {
-    opacity: 0;
-    transform: translate3d(var(--gx), var(--gy), 0) scale(1.48);
-  }
+.segmented-btn.is-infinite-btn.is-active {
+  background: linear-gradient(90deg, #ff2e97, #00c8ff);
+  color: #ffffff;
 }
 
 .option-row.is-stacked-compact {
@@ -2426,18 +2567,23 @@ textarea {
 }
 
 .segmented-control.is-theme-grid {
-  display: grid;
-  grid-template-columns: repeat(4, auto);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-start;
+  width: 100%;
 }
 
-@media (max-width: 440px) {
-  .segmented-control.is-theme-grid {
-    width: 100%;
-    grid-template-columns: repeat(2, 1fr);
-  }
+.segmented-control.is-theme-grid .segmented-btn {
+  flex: 1 1 auto;
+  text-align: center;
 }
 
 @media (orientation: landscape) {
+  .sidebar-brand-row {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+
   .sidebar .brand-title {
     font-size: clamp(10.5px, 1.45vmin, 13px);
     letter-spacing: 0.06em;
@@ -2446,6 +2592,14 @@ textarea {
   .sidebar .icon-btn {
     width: 28px;
     height: 28px;
+  }
+
+  .sidebar .infinite-timer-pill {
+    order: 3;
+    width: 100%;
+    justify-content: center;
+    padding: 3px 8px;
+    font-size: 13px;
   }
 }
 

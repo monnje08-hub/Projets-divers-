@@ -384,3 +384,53 @@ export function playGameOverSound(
     // Ignore
   }
 }
+
+/**
+ * Distinct synthwave sound effects for Infinite mode special power balls.
+ */
+export function playSpecialAbilitySound(
+  enabled: boolean,
+  type: 'bomb' | 'laser' | 'infect' | 'prism' | 'vortex' | 'chrono',
+): void {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    if (type === 'bomb') {
+      playTone(ctx, 180, 34, 0.34, 0.15, 'triangle');
+      playFilteredBurst(ctx, 'lowpass', 1600, 140, 0.28, 0.12);
+    } else if (type === 'laser') {
+      playTone(ctx, 1680, 260, 0.22, 0.085, 'sawtooth');
+      playTone(ctx, 2240, 420, 0.18, 0.05, 'sine', 0.02);
+      playFilteredBurst(ctx, 'highpass', 3200, 1400, 0.14, 0.05);
+    } else if (type === 'infect') {
+      playTone(ctx, 280, 620, 0.16, 0.07, 'sine');
+      playTone(ctx, 420, 860, 0.2, 0.05, 'triangle', 0.05);
+    } else if (type === 'prism') {
+      [523.25, 659.25, 783.99, 1046.5, 1318.5].forEach((f, idx) => {
+        playTone(ctx, f, f * 1.05, 0.22, 0.045, 'triangle', idx * 0.028);
+      });
+    } else if (type === 'vortex') {
+      playTone(ctx, 220, 1280, 0.28, 0.075, 'sawtooth');
+      playFilteredBurst(ctx, 'bandpass', 600, 3200, 0.26, 0.07);
+    } else if (type === 'chrono') {
+      playTone(ctx, 880, 880, 0.12, 0.06, 'sine', 0);
+      playTone(ctx, 1318.5, 1318.5, 0.16, 0.06, 'sine', 0.06);
+      playTone(ctx, 1760, 1760, 0.24, 0.05, 'triangle', 0.12);
+    }
+  } catch {
+    // Ignore
+  }
+}
+
+export function playTimerTickSound(enabled: boolean, urgent: boolean): void {
+  if (!enabled) return;
+  const ctx = getAudioContext();
+  if (!ctx) return;
+  try {
+    playTone(ctx, urgent ? 980 : 660, urgent ? 740 : 540, 0.045, urgent ? 0.055 : 0.03, 'triangle');
+  } catch {
+    // Ignore
+  }
+}
+
