@@ -99,6 +99,9 @@ export function OptionsModal({
 
   const handleSelectVaporwaveTheme = (target: 'futuristic' | 'infinite') => {
     const patch: Partial<GameSettings> = { theme: target };
+    if (target === 'infinite') {
+      patch.specialBallsEnabled = true;
+    }
     if (settings.theme === 'retro' && settings.colorCount === 3) {
       patch.colorCount = 4;
     }
@@ -157,7 +160,7 @@ export function OptionsModal({
             <div className="option-info">
               <span className="option-label">Style &amp; mode de jeu</span>
               <span className="option-hint">
-                Mat, Rétro Psion, Vaporwave 3D ou Infini (chrono &amp; pouvoirs)
+                Mat, Rétro Psion, Vaporwave 3D ou Infini (chrono)
               </span>
             </div>
             <div
@@ -224,7 +227,72 @@ export function OptionsModal({
             </div>
           </div>
 
-          {/* 1b. Paramètres du Mode Infini (Timer 30s -> 20min + Billes spéciales) */}
+          {/* 1b. Interrupteur universel Billes spéciales (disponible dans TOUS les modes) */}
+          <div className="option-row">
+            <div className="option-info">
+              <span className="option-label">Billes spéciales</span>
+              <span className="option-hint">
+                Pouvoirs tactiques (à déclencher dans un groupe de 2+ de même couleur)
+              </span>
+            </div>
+            <div
+              className="segmented-control"
+              role="radiogroup"
+              aria-label="Billes spéciales"
+            >
+              <button
+                id="opt-specials-off"
+                type="button"
+                role="radio"
+                aria-checked={!settings.specialBallsEnabled}
+                className={`segmented-btn ${!settings.specialBallsEnabled ? 'is-active' : ''}`}
+                onClick={() =>
+                  onUpdateSettings({ specialBallsEnabled: false })
+                }
+              >
+                Désactivé
+              </button>
+              <button
+                id="opt-specials-on"
+                type="button"
+                role="radio"
+                aria-checked={settings.specialBallsEnabled}
+                className={`segmented-btn ${settings.specialBallsEnabled ? 'is-active' : ''}`}
+                onClick={() =>
+                  onUpdateSettings({ specialBallsEnabled: true })
+                }
+              >
+                Activé
+              </button>
+            </div>
+          </div>
+
+          {settings.specialBallsEnabled && (
+            <div className="specials-legend" aria-label="Billes spéciales actives">
+              <span className="special-pill" style={{ '--sp-accent': '#FF4B6E' } as React.CSSProperties}>
+                Bombe 3×3
+              </span>
+              <span className="special-pill" style={{ '--sp-accent': '#00F0FF' } as React.CSSProperties}>
+                Laser Croix
+              </span>
+              <span className="special-pill" style={{ '--sp-accent': '#39FF14' } as React.CSSProperties}>
+                Contamination 5×5
+              </span>
+              <span className="special-pill" style={{ '--sp-accent': '#FFE14D' } as React.CSSProperties}>
+                Fusion Prisme
+              </span>
+              <span className="special-pill" style={{ '--sp-accent': '#D946EF' } as React.CSSProperties}>
+                Vortex Couleur
+              </span>
+              {isInfinite && (
+                <span className="special-pill" style={{ '--sp-accent': '#38BDF8' } as React.CSSProperties}>
+                  Chrono +5 s
+                </span>
+              )}
+            </div>
+          )}
+
+          {/* 1c. Paramètres du Mode Infini (Timer 30s -> 20min) */}
           {isInfinite && (
             <div className="palette-card infinite-config-card">
               <div className="palette-card-header">
@@ -270,27 +338,6 @@ export function OptionsModal({
                 />
                 <span className="hsl-value">20 min</span>
               </label>
-
-              <div className="specials-legend" aria-label="Billes spéciales">
-                <span className="special-pill" style={{ '--sp-accent': '#FF4B6E' } as React.CSSProperties}>
-                  Bombe 3×3
-                </span>
-                <span className="special-pill" style={{ '--sp-accent': '#00F0FF' } as React.CSSProperties}>
-                  Laser Croix
-                </span>
-                <span className="special-pill" style={{ '--sp-accent': '#39FF14' } as React.CSSProperties}>
-                  Contamination 5×5
-                </span>
-                <span className="special-pill" style={{ '--sp-accent': '#FFE14D' } as React.CSSProperties}>
-                  Fusion Prisme
-                </span>
-                <span className="special-pill" style={{ '--sp-accent': '#D946EF' } as React.CSSProperties}>
-                  Vortex Couleur
-                </span>
-                <span className="special-pill" style={{ '--sp-accent': '#38BDF8' } as React.CSSProperties}>
-                  Chrono +5 s
-                </span>
-              </div>
             </div>
           )}
 

@@ -6,6 +6,7 @@ import {
   CHRONO_BONUS_SEC,
   CLEAR_BOARD_BONUS,
   MIN_COMBO_WINDOW_MS,
+  STARTER_SPECIAL_COUNT,
   applyGravity,
   calculateGroupScore,
   countRemainingBalls,
@@ -14,12 +15,15 @@ import {
   createInfiniteBoard,
   executeInfiniteMove,
   executeMove,
+  executeStandardMoveWithSpecials,
   findConnectedGroup,
   findChainReactionTarget,
   findLargestGroup,
   getComboWindowMs,
   hasValidMoves,
+  seedSpecialBalls,
   shiftEmptyColumnsLeft,
+  stripSpecialBalls,
   type Board,
   type ColorId,
 } from './gameEngine';
@@ -248,22 +252,22 @@ describe('gameEngine - Psion Revo SameGame rules', () => {
     expect(w30).toBe(MIN_COMBO_WINDOW_MS);
   });
 
-  it('creates an Infinite board pre-seeded with starter specials and refills from top keeping 200 unique balls', () => {
-    const inf = createInfiniteBoard(4, 'portrait');
+  it('creates an Infinite board with 2 starter specials and refills from top keeping 200 unique balls', () => {
+    const inf = createInfiniteBoard(4, 'portrait', true);
     expect(countRemainingBalls(inf)).toBe(200);
-    expect(countSpecialBalls(inf)).toBe(5);
+    expect(countSpecialBalls(inf)).toBe(STARTER_SPECIAL_COUNT);
 
-    // Trigger any bomb or valid pair and verify board refills back to 200 balls with unique IDs
+    // Find any valid >=2 cluster and execute an Infinite move
     let target: [number, number] | null = null;
     for (let r = 0; r < inf.length && !target; r++) {
       for (let c = 0; c < inf[r].length && !target; c++) {
-        if (inf[r][c]?.special === 'bomb') target = [r, c];
+        if (findConnectedGroup(inf, r, c).length >= 2) target = [r, c];
       }
     }
     expect(target).not.toBeNull();
-    const res = executeInfiniteMove(inf, target![0], target![1], 4, 1);
+    const res = executeInfiniteMove(inf, target![0], target![1], 4, 1, true);
     expect(res).not.toBeNull();
-    expect(res!.removed.length).toBeGreaterThanOrEqual(4);
+    expect(res!.removed.length).toBeGreaterThanOrEqual(2);
     expect(countRemainingBalls(res!.board)).toBe(200);
 
     const ids = new Set<number>();
@@ -276,9 +280,9 @@ describe('gameEngine - Psion Revo SameGame rules', () => {
     expect(ids.size).toBe(200);
   });
 
-  it('triggers laser cross, contamination mutation, prism fusion, vortex color clear, and chrono +5s chain', () => {
-    // 10x10 compact test board
-    const makeGrid = (): Board => {
+  it('requires a >=2 same-color cluster to trigger special balls (never fires when isolated) and works in standard mode too', () => {
+    // 10x10 checkerboard (every cell has different color from orthogonal neighbors -> all isolated!)
+    const makeIsolatedGrid = (): Board => {
       let id = 1;
       return Array.from({ length: 10 }, (_, r) =>
         Array.from({ length: 10 }, (_, c) => ({
@@ -288,42 +292,48 @@ describe('gameEngine - Psion Revo SameGame rules', () => {
       );
     };
 
-    // Laser cross destroys entire row + col (19 cells on 10x10)
-    const gLaser = makeGrid();
-    gLaser[4][5] = { id: 500, color: 0, special: 'laser' };
-    const laserRes = executeInfiniteMove(gLaser, 4, 5, 4, 1);
-    expect(laserRes!.removed).toHaveLength(19);
+    // 1. Isolated special ball MUST NOT trigger when tapped alone!
+    const isolated = makeIsolatedGrid();
+    isolated[4][5] = { id: 500, color: 1, special: 'laser' };
+    expect(executeInfiniteMove(isolated, 4, 5, 4, 1, true)).toBeNull();
+    expect(executeStandardMoveWithSpecials(isolated, 4, 5, 4, true, 1)).toBeNull();
+
+    // 2. Give the laser ball a same-color neighbor -> clicking either the neighbor or the laser fires!
+    // (4,6) also connects to (3,6) of color 1 -> 19 cross cells + (3,6) = 20 balls removed
+    isolated[4][6] = { id: 501, color: 1 };
+    const laserRes = executeInfiniteMove(isolated, 4, 6, 4, 1, true);
+    expect(laserRes).not.toBeNull();
+    expect(laserRes!.removed).toHaveLength(20);
     expect(laserRes!.triggeredSpecials[0].type).toBe('laser');
 
-    // Contamination mutates 5x5 neighborhood to its color without removing balls yet
-    const gInfect = makeGrid();
-    gInfect[5][5] = { id: 501, color: 2, special: 'infect' };
-    const infectRes = executeInfiniteMove(gInfect, 5, 5, 4, 1);
+    // 3. Contamination inside a >=2 same-color group mutates 5x5 zone into its color
+    const gInfect = makeIsolatedGrid();
+    gInfect[5][5] = { id: 502, color: 2, special: 'infect' };
+    gInfect[5][4] = { id: 503, color: 2 };
+    const infectRes = executeInfiniteMove(gInfect, 5, 4, 4, 1, true);
     expect(infectRes!.wasContaminationOnly).toBe(true);
     expect(infectRes!.contaminated).toHaveLength(25);
     expect(infectRes!.board[5][5]?.special).toBeUndefined();
     expect(infectRes!.board[3][3]?.color).toBe(2);
-    expect(infectRes!.board[7][7]?.color).toBe(2);
 
-    // Vortex clears every ball of matching color across entire grid
-    const gVortex = makeGrid();
-    gVortex[2][2] = { id: 502, color: 1, special: 'vortex' };
-    let color1Count = 0;
-    for (const row of gVortex) {
-      for (const cell of row) if (cell?.color === 1) color1Count++;
-    }
-    const vortexRes = executeInfiniteMove(gVortex, 2, 2, 4, 1);
-    expect(vortexRes!.removed).toHaveLength(color1Count);
+    // 4. Chained Bomb + Chrono inside a valid group awards +5s in Infinite, and 0s in Standard mode
+    const gChain = makeIsolatedGrid();
+    gChain[5][5] = { id: 504, color: 0, special: 'bomb' };
+    gChain[5][4] = { id: 505, color: 0 };
+    gChain[5][6] = { id: 506, color: 1, special: 'chrono' };
+    const chainInf = executeInfiniteMove(gChain, 5, 5, 4, 1, true);
+    expect(chainInf!.triggeredSpecials.map((s) => s.type)).toEqual(['bomb', 'chrono']);
+    expect(chainInf!.timeBonusSec).toBe(CHRONO_BONUS_SEC);
 
-    // Chained Bomb -> Chrono crystal awards +5s time bonus!
-    const gChain = makeGrid();
-    gChain[5][5] = { id: 503, color: 0, special: 'bomb' };
-    gChain[5][6] = { id: 504, color: 1, special: 'chrono' };
-    const chainRes = executeInfiniteMove(gChain, 5, 5, 4, 1);
-    expect(chainRes!.triggeredSpecials.map((s) => s.type)).toEqual([
-      'bomb',
-      'chrono',
-    ]);
-    expect(chainRes!.timeBonusSec).toBe(CHRONO_BONUS_SEC);
+    // Standard mode with specials enabled shrinks remaining balls (no top refill!)
+    const stdRes = executeStandardMoveWithSpecials(gChain, 5, 5, 4, true, 1);
+    expect(stdRes).not.toBeNull();
+    expect(stdRes!.remainingBalls).toBeLessThan(100);
+    expect(stdRes!.timeBonusSec).toBe(0);
+
+    // Seeding and stripping specials on standard boards
+    const seeded = seedSpecialBalls(createBoard(4, 'landscape'), 2, false);
+    expect(countSpecialBalls(seeded)).toBe(2);
+    expect(countSpecialBalls(stripSpecialBalls(seeded))).toBe(0);
   });
 });

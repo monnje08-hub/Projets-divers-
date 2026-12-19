@@ -443,14 +443,14 @@ export function findChainReactionTarget(
   return bestGroup;
 }
 
-export const BASE_COMBO_WINDOW_MS = 5000;
-export const MIN_COMBO_WINDOW_MS = 1100;
-const COMBO_WINDOW_DECAY_RATE = 0.89;
+export const BASE_COMBO_WINDOW_MS = 3800;
+export const MIN_COMBO_WINDOW_MS = 850;
+const COMBO_WINDOW_DECAY_RATE = 0.86;
 
 /**
- * Computes the combo timer window (ms) for a given combo streak in Futuristic 3D mode.
- * The higher the combo, the tighter the window (-11% per streak level),
- * down to a high-adrenaline floor of 1.1s so endless combos require real speed.
+ * Computes the combo timer window (ms) for a given combo streak.
+ * Tightens sharply (-14% per streak level) from 3.8s down to an 850ms floor
+ * so high combos require genuine speed and planning.
  */
 export function getComboWindowMs(streak: number): number {
   if (streak <= 1) return BASE_COMBO_WINDOW_MS;
@@ -460,14 +460,18 @@ export function getComboWindowMs(streak: number): number {
 }
 
 /* ==========================================================================
-   INFINITE ARCADE MODE (Top-Drop Refill + 6 Special Power Balls)
+   SPECIAL POWER BALLS (Toggleable in ALL Modes) & INFINITE ARCADE MODE
    ========================================================================== */
 
 export const INFINITE_MIN_DURATION_SEC = 30;
 export const INFINITE_MAX_DURATION_SEC = 1200; // 20 minutes
 export const INFINITE_DEFAULT_DURATION_SEC = 120; // 2 minutes
 export const CHRONO_BONUS_SEC = 5;
-const MAX_ACTIVE_SPECIALS = 11;
+export const STARTER_SPECIAL_COUNT = 2;
+export const MAX_ACTIVE_SPECIALS = 4;
+const INFINITE_SPECIAL_SPAWN_CHANCE = 0.022;
+const REWARD_SPECIAL_MIN_GROUP = 9;
+const MAX_TRIGGERED_SPECIALS_PER_MOVE = 2;
 
 export interface SpecialBallMeta {
   readonly label: string;
@@ -478,7 +482,7 @@ export interface SpecialBallMeta {
 export const SPECIAL_BALL_META: Record<SpecialBallType, SpecialBallMeta> = {
   bomb: {
     label: 'Bombe Plasma',
-    shortDesc: 'Explosion zone 3×3',
+    shortDesc: 'Explosion zone 3×3 (dans un groupe)',
     accent: '#FF4B6E',
   },
   laser: {
@@ -515,16 +519,24 @@ export interface TriggeredSpecial {
   readonly color: ColorId;
 }
 
-export interface InfiniteMoveResult {
+export interface SpecialMoveResult {
   readonly board: Board;
   readonly removed: RemovedBall[];
   readonly contaminated: Position[];
   readonly triggeredSpecials: TriggeredSpecial[];
   readonly timeBonusSec: number;
+  readonly initialGroupSize: number;
   readonly groupSize: number;
   readonly movePoints: number;
+  readonly bonusPoints: number;
+  readonly totalPointsGained: number;
+  readonly remainingBalls: number;
+  readonly isGameOver: boolean;
+  readonly isBoardCleared: boolean;
   readonly wasContaminationOnly: boolean;
 }
+
+export type InfiniteMoveResult = SpecialMoveResult;
 
 export function getNextBallId(board: Board): number {
   let maxId = 0;
@@ -553,47 +565,100 @@ export function countSpecialBalls(board: Board): number {
 
 export function pickWeightedSpecial(
   rng: () => number = Math.random,
+  includeChrono = true,
 ): SpecialBallType {
   const roll = rng();
-  if (roll < 0.25) return 'bomb';
-  if (roll < 0.46) return 'laser';
-  if (roll < 0.67) return 'infect';
-  if (roll < 0.81) return 'prism';
-  if (roll < 0.92) return 'vortex';
-  return 'chrono';
+  if (includeChrono) {
+    if (roll < 0.25) return 'bomb';
+    if (roll < 0.45) return 'laser';
+    if (roll < 0.65) return 'infect';
+    if (roll < 0.8) return 'prism';
+    if (roll < 0.92) return 'vortex';
+    return 'chrono';
+  }
+  if (roll < 0.27) return 'bomb';
+  if (roll < 0.49) return 'laser';
+  if (roll < 0.7) return 'infect';
+  if (roll < 0.86) return 'prism';
+  return 'vortex';
 }
 
 /**
- * Creates a fresh Infinite Mode board pre-seeded with 5 varied starter
- * special balls spread across the grid so special mechanics shine immediately.
+ * Seeds a small, balanced number of special balls (default 2) onto an existing
+ * board while keeping every ball's normal color untouched.
+ */
+export function seedSpecialBalls(
+  board: Board,
+  count: number = STARTER_SPECIAL_COUNT,
+  includeChrono = false,
+  rng: () => number = Math.random,
+): Board {
+  const working = cloneBoard(board);
+  const { cols, rows } = getDimensionsFromBoard(working);
+  const existingCount = countSpecialBalls(working);
+  const toPlace = Math.max(0, Math.min(count, MAX_ACTIVE_SPECIALS - existingCount));
+  if (toPlace === 0) return working;
+
+  const pool: SpecialBallType[] = includeChrono
+    ? ['bomb', 'laser', 'infect', 'prism', 'vortex', 'chrono']
+    : ['bomb', 'laser', 'infect', 'prism', 'vortex'];
+  const usedTypes = new Set<SpecialBallType>();
+
+  for (let i = 0; i < toPlace; i++) {
+    // Pick a distinct special type
+    let chosen = pool[Math.floor(rng() * pool.length)];
+    let guard = 0;
+    while (usedTypes.has(chosen) && guard < 12) {
+      chosen = pool[Math.floor(rng() * pool.length)];
+      guard++;
+    }
+    usedTypes.add(chosen);
+
+    // Place on a non-empty, non-special ball spread vertically
+    let placed = false;
+    for (let tries = 0; tries < 30; tries++) {
+      const r =
+        tries < 10
+          ? Math.floor(((i + 0.5) / toPlace) * rows)
+          : Math.floor(rng() * rows);
+      const c = Math.floor(rng() * cols);
+      const cell = working[r]?.[c];
+      if (cell && !cell.special) {
+        working[r][c] = { ...cell, special: chosen };
+        placed = true;
+        break;
+      }
+    }
+    if (!placed) break;
+  }
+
+  return working;
+}
+
+/**
+ * Removes all special attributes from a board (used when toggling special balls OFF).
+ */
+export function stripSpecialBalls(board: Board): Board {
+  return board.map((row) =>
+    row.map((cell) =>
+      cell && cell.special ? { id: cell.id, color: cell.color } : cell,
+    ),
+  );
+}
+
+/**
+ * Creates a fresh Infinite Mode board, optionally pre-seeded with 2 balanced starter specials.
  */
 export function createInfiniteBoard(
   colorCount: ColorCount = 4,
   layout: BoardLayout = 'landscape',
+  specialBallsEnabled = true,
   rng: () => number = Math.random,
 ): Board {
   const board = createBoard(colorCount, layout, rng);
-  const { cols, rows } = getDimensionsFromBoard(board);
-  const starters: SpecialBallType[] = ['bomb', 'laser', 'infect', 'prism', 'vortex'];
-  const used = new Set<string>();
-
-  for (let i = 0; i < starters.length; i++) {
-    let r = Math.floor(((i + 0.5) / starters.length) * rows);
-    let c = Math.floor(rng() * cols);
-    let tries = 0;
-    while (used.has(posKey(r, c)) && tries < 20) {
-      r = Math.floor(rng() * rows);
-      c = Math.floor(rng() * cols);
-      tries++;
-    }
-    used.add(posKey(r, c));
-    const existing = board[r][c];
-    if (existing) {
-      board[r][c] = { ...existing, special: starters[i] };
-    }
-  }
-
-  return board;
+  return specialBallsEnabled
+    ? seedSpecialBalls(board, STARTER_SPECIAL_COUNT, true, rng)
+    : board;
 }
 
 function collectSpecialBlastPositions(
@@ -657,31 +722,31 @@ function collectSpecialBlastPositions(
 }
 
 /**
- * Returns the highlighted preview cells when tapping a cell in Infinite mode
- * (in 2-tap mode). Special balls highlight their exact blast/contamination zone!
+ * Returns the highlighted preview cells for a tap in any mode.
+ * Strict tactical rule: a ball (including a special ball) can ONLY be selected
+ * if it belongs to a connected same-color group of size >= 2!
  */
-export function previewInfiniteSelection(
+export function previewMoveSelection(
   board: Board,
   row: number,
   col: number,
-  comboStreak = 1,
-): Position[] {
-  const { cols, rows } = getDimensionsFromBoard(board);
-  if (!isInBounds(row, col, rows, cols)) return [];
-  const ball = board[row][col];
-  if (!ball) return [];
-  if (ball.special) {
-    return collectSpecialBlastPositions(
-      board,
-      row,
-      col,
-      ball.special,
-      ball.color,
-      comboStreak,
-    );
-  }
+): { group: Position[]; specialInGroup?: SpecialBallType } {
   const group = findConnectedGroup(board, row, col);
-  return group.length >= 2 ? group : [];
+  if (group.length < 2) {
+    return { group: [] };
+  }
+  const tappedSpecial = board[row]?.[col]?.special;
+  let specialInGroup: SpecialBallType | undefined = tappedSpecial;
+  if (!specialInGroup) {
+    for (const p of group) {
+      const sp = board[p.row]?.[p.col]?.special;
+      if (sp) {
+        specialInGroup = sp;
+        break;
+      }
+    }
+  }
+  return { group, specialInGroup };
 }
 
 /**
@@ -692,6 +757,7 @@ export function refillBoardFromTop(
   board: Board,
   colorCount: ColorCount,
   options?: {
+    specialBallsEnabled?: boolean;
     rewardCol?: number;
     rewardSpecial?: SpecialBallType;
     spawnSpecialChance?: number;
@@ -699,7 +765,9 @@ export function refillBoardFromTop(
   },
 ): Board {
   const rng = options?.rng ?? Math.random;
-  const spawnSpecialChance = options?.spawnSpecialChance ?? 0.062;
+  const specialsOn = options?.specialBallsEnabled ?? true;
+  const spawnSpecialChance =
+    options?.spawnSpecialChance ?? INFINITE_SPECIAL_SPAWN_CHANCE;
   const { cols, rows } = getDimensionsFromBoard(board);
   const afterGravity = applyGravity(board);
   let nextId = getNextBallId(afterGravity);
@@ -712,20 +780,23 @@ export function refillBoardFromTop(
         const color = Math.floor(rng() * colorCount) as ColorId;
         let special: SpecialBallType | undefined;
 
-        if (
-          !rewardPlaced &&
-          options?.rewardSpecial &&
-          options.rewardCol === c
-        ) {
-          special = options.rewardSpecial;
-          rewardPlaced = true;
-          activeSpecials++;
-        } else if (
-          activeSpecials < MAX_ACTIVE_SPECIALS &&
-          rng() < spawnSpecialChance
-        ) {
-          special = pickWeightedSpecial(rng);
-          activeSpecials++;
+        if (specialsOn) {
+          if (
+            !rewardPlaced &&
+            options?.rewardSpecial &&
+            options.rewardCol === c &&
+            activeSpecials < MAX_ACTIVE_SPECIALS
+          ) {
+            special = options.rewardSpecial;
+            rewardPlaced = true;
+            activeSpecials++;
+          } else if (
+            activeSpecials < MAX_ACTIVE_SPECIALS &&
+            rng() < spawnSpecialChance
+          ) {
+            special = pickWeightedSpecial(rng, true);
+            activeSpecials++;
+          }
         }
 
         afterGravity[r][c] = special
@@ -735,81 +806,121 @@ export function refillBoardFromTop(
     }
   }
 
-  // Deadlock protection: never let Infinite mode run out of moves before timer ends
-  if (!hasValidMoves(afterGravity) && countSpecialBalls(afterGravity) === 0) {
+  // Deadlock protection: guarantee at least one valid same-color pair exists in Infinite mode
+  if (!hasValidMoves(afterGravity)) {
     const midR = Math.floor(rows / 2);
     const midC = Math.floor(cols / 2);
-    const b1 = afterGravity[midR][midC];
-    if (b1) afterGravity[midR][midC] = { ...b1, special: 'bomb' };
-    const b2 = afterGravity[Math.max(0, midR - 1)][Math.max(0, midC - 1)];
-    if (b2) afterGravity[Math.max(0, midR - 1)][Math.max(0, midC - 1)] = { ...b2, special: 'infect' };
+    const left = afterGravity[midR][midC];
+    const right = afterGravity[midR][Math.min(cols - 1, midC + 1)];
+    if (left && right) {
+      afterGravity[midR][Math.min(cols - 1, midC + 1)] = {
+        ...right,
+        color: left.color,
+      };
+    }
   }
 
   return afterGravity;
 }
 
 /**
- * Executes a move in Infinite Arcade mode:
- * - Tapping a Contamination ball (`infect`) mutates the 5×5 neighborhood into its color.
- * - Tapping any other special ball (`bomb`, `laser`, `prism`, `vortex`, `chrono`) or a
- *   valid normal group (>= 2) destroys all affected cells, chains into any special balls
- *   caught in the blast, then drops existing balls down and refills from the top.
+ * Shared tactical move resolver used by BOTH Standard modes (when special balls
+ * are toggled ON) and Infinite mode:
+ * - Isolated special balls CANNOT be triggered alone: the clicked cell MUST belong
+ *   to a connected same-color cluster of size >= 2.
+ * - Any special ball inside that cluster fires its ability (capped at 2 triggered
+ *   specials per move so explosions stay tactical rather than self-playing).
  */
-export function executeInfiniteMove(
+function resolveSpecialMove(
   board: Board,
   row: number,
   col: number,
-  colorCount: ColorCount,
-  comboStreak = 1,
-  rng: () => number = Math.random,
-): InfiniteMoveResult | null {
+  options: {
+    isInfinite: boolean;
+    colorCount: ColorCount;
+    specialBallsEnabled: boolean;
+    comboStreak: number;
+    rng: () => number;
+  },
+): SpecialMoveResult | null {
   const { cols, rows } = getDimensionsFromBoard(board);
   if (!isInBounds(row, col, rows, cols)) return null;
-  const startBall = board[row][col];
-  if (!startBall) return null;
 
-  // Special case 1: Direct activation of Contamination (`infect`)
-  if (startBall.special === 'infect') {
+  // STRICT RULE: Must match a connected same-color group of size >= 2!
+  const initialGroup = findConnectedGroup(board, row, col);
+  if (initialGroup.length < 2) {
+    return null;
+  }
+
+  const groupSpecials: Array<{ pos: Position; type: SpecialBallType; color: ColorId }> = [];
+  if (options.specialBallsEnabled) {
+    for (const p of initialGroup) {
+      const cell = board[p.row]?.[p.col];
+      if (cell?.special) {
+        groupSpecials.push({ pos: p, type: cell.special, color: cell.color });
+      }
+    }
+  }
+
+  // Special case: cluster triggers Contamination (`infect`) only -> mutates 5x5 zone into its color!
+  const hasOnlyInfect =
+    groupSpecials.length > 0 &&
+    groupSpecials.every((s) => s.type === 'infect');
+
+  if (hasOnlyInfect) {
     const working = cloneBoard(board);
-    const targetColor = startBall.color;
+    const infectSrc = groupSpecials[0];
+    const targetColor = infectSrc.color;
     const contaminated: Position[] = [];
-    for (let dr = -2; dr <= 2; dr++) {
-      for (let dc = -2; dc <= 2; dc++) {
-        const nr = row + dr;
-        const nc = col + dc;
-        if (!isInBounds(nr, nc, rows, cols)) continue;
-        const cell = working[nr][nc];
-        if (!cell) continue;
-        if (nr === row && nc === col) {
-          working[nr][nc] = { id: cell.id, color: targetColor };
-          contaminated.push({ row: nr, col: nc });
-        } else if (!cell.special) {
-          working[nr][nc] = { id: cell.id, color: targetColor };
-          contaminated.push({ row: nr, col: nc });
+    const seen = new Set<string>();
+
+    for (const sp of groupSpecials) {
+      for (let dr = -2; dr <= 2; dr++) {
+        for (let dc = -2; dc <= 2; dc++) {
+          const nr = sp.pos.row + dr;
+          const nc = sp.pos.col + dc;
+          if (!isInBounds(nr, nc, rows, cols)) continue;
+          const cell = working[nr][nc];
+          if (!cell) continue;
+          const k = posKey(nr, nc);
+          if (seen.has(k)) continue;
+          seen.add(k);
+
+          if (nr === sp.pos.row && nc === sp.pos.col) {
+            working[nr][nc] = { id: cell.id, color: targetColor };
+            contaminated.push({ row: nr, col: nc });
+          } else if (!cell.special) {
+            working[nr][nc] = { id: cell.id, color: targetColor };
+            contaminated.push({ row: nr, col: nc });
+          }
         }
       }
     }
+
+    const remainingBalls = countRemainingBalls(working);
     return {
       board: working,
       removed: [],
       contaminated,
       triggeredSpecials: [
-        { type: 'infect', row, col, color: startBall.color },
+        {
+          type: 'infect',
+          row: infectSrc.pos.row,
+          col: infectSrc.pos.col,
+          color: infectSrc.color,
+        },
       ],
       timeBonusSec: 0,
+      initialGroupSize: initialGroup.length,
       groupSize: contaminated.length,
-      movePoints: contaminated.length * 4,
+      movePoints: contaminated.length * 3,
+      bonusPoints: 0,
+      totalPointsGained: contaminated.length * 3,
+      remainingBalls,
+      isGameOver: false,
+      isBoardCleared: false,
       wasContaminationOnly: true,
     };
-  }
-
-  // Initial seed positions (either a special ability or a normal >=2 group)
-  const initialSeeds: Position[] = startBall.special
-    ? [{ row, col }]
-    : findConnectedGroup(board, row, col);
-
-  if (!startBall.special && initialSeeds.length < 2) {
-    return null;
   }
 
   const destroyedKeys = new Set<string>();
@@ -825,18 +936,25 @@ export function executeInfiniteMove(
     const k = posKey(r, c);
     if (!destroyedKeys.has(k)) {
       destroyedKeys.add(k);
-      if (cell.special && !triggeredKeys.has(k)) {
+      if (
+        options.specialBallsEnabled &&
+        cell.special &&
+        !triggeredKeys.has(k)
+      ) {
         queue.push({ row: r, col: c });
       }
     }
   };
 
-  for (const p of initialSeeds) {
+  for (const p of initialGroup) {
     markDestroyed(p.row, p.col);
   }
 
-  // Chained special cascade: any special ball caught inside a blast also fires!
-  while (queue.length > 0) {
+  // Trigger specials caught in the cluster / blast (capped at MAX_TRIGGERED_SPECIALS_PER_MOVE)
+  while (
+    queue.length > 0 &&
+    triggeredSpecials.length < MAX_TRIGGERED_SPECIALS_PER_MOVE
+  ) {
     const pos = queue.shift()!;
     const k = posKey(pos.row, pos.col);
     if (triggeredKeys.has(k)) continue;
@@ -851,11 +969,10 @@ export function executeInfiniteMove(
       color: cell.color,
     });
 
-    if (cell.special === 'chrono') {
+    if (cell.special === 'chrono' && options.isInfinite) {
       timeBonusSec += CHRONO_BONUS_SEC;
     }
 
-    // If an infect ball is caught inside a blast, it pops a 3x3 bio-burst
     const effectiveType: SpecialBallType =
       cell.special === 'infect' ? 'bomb' : cell.special;
     const affected = collectSpecialBlastPositions(
@@ -864,7 +981,7 @@ export function executeInfiniteMove(
       pos.col,
       effectiveType,
       cell.color,
-      comboStreak,
+      options.comboStreak,
     );
     for (const p of affected) {
       markDestroyed(p.row, p.col);
@@ -890,32 +1007,112 @@ export function executeInfiniteMove(
     }
   }
 
-  // Reward skilled large clears (>= 7 normal balls) with a fresh special ball dropping into that column
   const rewardSpecial: SpecialBallType | undefined =
-    !startBall.special && initialSeeds.length >= 7
-      ? pickWeightedSpecial(rng)
+    options.specialBallsEnabled &&
+    triggeredSpecials.length === 0 &&
+    initialGroup.length >= REWARD_SPECIAL_MIN_GROUP
+      ? pickWeightedSpecial(options.rng, options.isInfinite)
       : undefined;
 
-  const refilled = refillBoardFromTop(working, colorCount, {
-    rewardCol: col,
-    rewardSpecial,
-    rng,
-  });
+  let nextBoard: Board;
+  if (options.isInfinite) {
+    nextBoard = refillBoardFromTop(working, options.colorCount, {
+      specialBallsEnabled: options.specialBallsEnabled,
+      rewardCol: col,
+      rewardSpecial,
+      rng: options.rng,
+    });
+  } else {
+    const afterGravity = applyGravity(working);
+    nextBoard = shiftEmptyColumnsLeft(afterGravity);
 
-  // Score: Psion quadratic base + bonus per triggered special
+    // In standard modes with special balls ON, reward 9+ normal clears with 1 upgraded ball (if < cap)
+    if (rewardSpecial && countSpecialBalls(nextBoard) < MAX_ACTIVE_SPECIALS) {
+      const candidates: Position[] = [];
+      for (let r = 0; r < rows; r++) {
+        for (let c = 0; c < cols; c++) {
+          const cell = nextBoard[r][c];
+          if (cell && !cell.special) candidates.push({ row: r, col: c });
+        }
+      }
+      if (candidates.length > 0) {
+        const pick = candidates[Math.floor(options.rng() * candidates.length)];
+        const existing = nextBoard[pick.row][pick.col];
+        if (existing) {
+          nextBoard[pick.row][pick.col] = { ...existing, special: rewardSpecial };
+        }
+      }
+    }
+  }
+
+  const remainingBalls = countRemainingBalls(nextBoard);
+  const isBoardCleared = !options.isInfinite && remainingBalls === 0;
+  const isGameOver =
+    !options.isInfinite && (isBoardCleared || !hasValidMoves(nextBoard));
   const baseScore = calculateGroupScore(removed.length);
-  const specialBonus = triggeredSpecials.length * 35;
+  const specialBonus = triggeredSpecials.length * 25;
+  const movePoints = baseScore + specialBonus;
+  const bonusPoints = isBoardCleared ? CLEAR_BOARD_BONUS : 0;
 
   return {
-    board: refilled,
+    board: nextBoard,
     removed,
     contaminated: [],
     triggeredSpecials,
     timeBonusSec,
+    initialGroupSize: initialGroup.length,
     groupSize: removed.length,
-    movePoints: baseScore + specialBonus,
+    movePoints,
+    bonusPoints,
+    totalPointsGained: movePoints + bonusPoints,
+    remainingBalls,
+    isGameOver,
+    isBoardCleared,
     wasContaminationOnly: false,
   };
 }
+
+/**
+ * Executes a standard move (Clair, Sombre, Rétro, Vaporwave 3D) with optional special ball powers.
+ */
+export function executeStandardMoveWithSpecials(
+  board: Board,
+  row: number,
+  col: number,
+  colorCount: ColorCount,
+  specialBallsEnabled: boolean,
+  comboStreak = 1,
+  rng: () => number = Math.random,
+): SpecialMoveResult | null {
+  return resolveSpecialMove(board, row, col, {
+    isInfinite: false,
+    colorCount,
+    specialBallsEnabled,
+    comboStreak,
+    rng,
+  });
+}
+
+/**
+ * Executes a move in Infinite Arcade mode (top refill, optional special balls, cluster-only activation).
+ */
+export function executeInfiniteMove(
+  board: Board,
+  row: number,
+  col: number,
+  colorCount: ColorCount,
+  comboStreak = 1,
+  specialBallsEnabled = true,
+  rng: () => number = Math.random,
+): InfiniteMoveResult | null {
+  return resolveSpecialMove(board, row, col, {
+    isInfinite: true,
+    colorCount,
+    specialBallsEnabled,
+    comboStreak,
+    rng,
+  });
+}
+
 
 

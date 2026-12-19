@@ -11,8 +11,10 @@ import {
   type Board,
   type ColorId,
   type RemovedBall,
+  type SpecialBallType,
 } from '../engine/gameEngine';
 import { BallGlyph } from './BallGlyph';
+import { SpecialBallIcon } from './SpecialBallIcon';
 import {
   VaporwaveBoardCanvas,
   type VaporwaveCanvasHandle,
@@ -49,6 +51,7 @@ interface PositionedBall {
   color: ColorId;
   row: number;
   col: number;
+  special?: SpecialBallType;
 }
 
 function getOverdriveTier(streak: number): number {
@@ -142,7 +145,13 @@ export function GameBoard({
       for (let c = 0; c < cols; c++) {
         const cell = board[r][c];
         if (cell) {
-          list.push({ id: cell.id, color: cell.color, row: r, col: c });
+          list.push({
+            id: cell.id,
+            color: cell.color,
+            row: r,
+            col: c,
+            special: cell.special,
+          });
         }
       }
     }
@@ -258,10 +267,11 @@ export function GameBoard({
                     >
                       {isRetro ? (
                         <div
-                          className={`retro-ball-wrap ${isSelected ? 'is-selected' : ''}`}
+                          className={`retro-ball-wrap ${isSelected ? 'is-selected' : ''} ${ball.special ? 'is-special' : ''}`}
                           data-row={ball.row}
                           data-col={ball.col}
                           data-color={ball.color}
+                          data-special={ball.special}
                         >
                           <img
                             className="retro-ball-sprite"
@@ -275,14 +285,19 @@ export function GameBoard({
                             alt=""
                             draggable={false}
                           />
-                          {showPatterns && <BallGlyph color={ball.color} />}
+                          {ball.special ? (
+                            <SpecialBallIcon type={ball.special} />
+                          ) : (
+                            showPatterns && <BallGlyph color={ball.color} />
+                          )}
                         </div>
                       ) : (
                         <div
-                          className={`ball-disc ${isSelected ? 'is-selected' : ''}`}
+                          className={`ball-disc ${isSelected ? 'is-selected' : ''} ${ball.special ? 'is-special' : ''}`}
                           data-row={ball.row}
                           data-col={ball.col}
                           data-color={ball.color}
+                          data-special={ball.special}
                           style={
                             {
                               '--ball-base': entry.hex,
@@ -291,7 +306,11 @@ export function GameBoard({
                             } as React.CSSProperties
                           }
                         >
-                          {showPatterns && <BallGlyph color={ball.color} />}
+                          {ball.special ? (
+                            <SpecialBallIcon type={ball.special} />
+                          ) : (
+                            showPatterns && <BallGlyph color={ball.color} />
+                          )}
                         </div>
                       )}
                     </div>

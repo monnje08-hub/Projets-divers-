@@ -18,14 +18,17 @@ import {
   createInfiniteBoard,
   executeInfiniteMove,
   executeMove,
+  executeStandardMoveWithSpecials,
   findChainReactionTarget,
-  findConnectedGroup,
   findLargestGroup,
   getComboWindowMs,
   INFINITE_DEFAULT_DURATION_SEC,
   posKey,
-  previewInfiniteSelection,
+  previewMoveSelection,
+  seedSpecialBalls,
   SPECIAL_BALL_META,
+  STARTER_SPECIAL_COUNT,
+  stripSpecialBalls,
   type Board,
   type BoardLayout,
   type ColorCount,
@@ -65,7 +68,7 @@ import {
 } from './engine/storage';
 
 const CHAIN_STEP_DELAY_MS = 270;
-const MAX_CHAIN_WAVES_PER_MOVE = 6;
+const MAX_CHAIN_WAVES_PER_MOVE = 2;
 
 interface AndroidBridge {
   setThemeMode?: (mode: string) => void;
@@ -101,14 +104,23 @@ function createInitialGameState(
   layout: BoardLayout,
   variant: ScoreVariant,
   infiniteDurationSec = INFINITE_DEFAULT_DURATION_SEC,
+  specialBallsEnabled = false,
 ): SavedGameState {
   const isInf = variant === 'infinite';
   const duration = clampInfiniteDuration(infiniteDurationSec);
+  const board = isInf
+    ? createInfiniteBoard(colorCount, layout, specialBallsEnabled)
+    : specialBallsEnabled
+      ? seedSpecialBalls(
+          createBoard(colorCount, layout),
+          STARTER_SPECIAL_COUNT,
+          false,
+        )
+      : createBoard(colorCount, layout);
+
   return {
     gameId: generateGameId(),
-    board: isInf
-      ? createInfiniteBoard(colorCount, layout)
-      : createBoard(colorCount, layout),
+    board,
     layout,
     score: 0,
     colorCount,
@@ -128,13 +140,12 @@ function createInitialGameState(
  */
 function getComboBonusPoints(basePoints: number, streak: number): number {
   if (streak < 2) return 0;
-  return Math.round(basePoints * (streak - 1) * 0.25) + streak * 3;
+  return Math.round(basePoints * (streak - 1) * 0.22) + streak * 2;
 }
 
 function getChainWavesForGroup(groupSize: number): number {
-  if (groupSize >= 13) return 3;
-  if (groupSize >= 9) return 2;
-  if (groupSize >= 6) return 1;
+  if (groupSize >= 12) return 2;
+  if (groupSize >= 8) return 1;
   return 0;
 }
 
@@ -206,6 +217,7 @@ export function App() {
       initialLayout,
       initialVariant,
       initialSettings.infiniteDurationSec,
+      initialSettings.specialBallsEnabled,
     );
   });
 
@@ -300,6 +312,7 @@ export function App() {
               nextVp,
               activeVariant,
               settings.infiniteDurationSec,
+              settings.specialBallsEnabled,
             );
           }
           return prev;
@@ -319,6 +332,7 @@ export function App() {
     settings.orientationMode,
     settings.colorCount,
     settings.infiniteDurationSec,
+    settings.specialBallsEnabled,
     activeVariant,
   ]);
 
@@ -410,29 +424,50 @@ export function App() {
   }, [hintGroup]);
 
   const selectionPreview = useMemo(() => {
-    if (selectedGroup.length === 0) return null;
+    if (selectedGroup.length < 2) return null;
     const anchor = selectedAnchor ?? selectedGroup[0];
-    const ball = game.board[anchor.row]?.[anchor.col];
-    if (!ball) return null;
-    if (!ball.special && selectedGroup.length < 2) return null;
+    const anchorBall = game.board[anchor.row]?.[anchor.col];
+    if (!anchorBall) return null;
+
+    let specialInGroup: SpecialBallType | undefined;
+    if (settings.specialBallsEnabled) {
+      if (anchorBall.special) {
+        specialInGroup = anchorBall.special;
+      } else {
+        for (const p of selectedGroup) {
+          const sp = game.board[p.row]?.[p.col]?.special;
+          if (sp) {
+            specialInGroup = sp;
+            break;
+          }
+        }
+      }
+    }
 
     const points =
-      ball.special === 'infect'
-        ? selectedGroup.length * 4
-        : calculateGroupScore(selectedGroup.length) + (ball.special ? 35 : 0);
-    const nextStreak = isFuturistic ? comboStreak + 1 : 0;
+      calculateGroupScore(selectedGroup.length) + (specialInGroup ? 25 : 0);
+    const advancesCombo =
+      isFuturistic && (selectedGroup.length >= 3 || Boolean(specialInGroup));
+    const nextStreak = advancesCombo ? comboStreak + 1 : 0;
     const comboBonus =
-      isFuturistic && nextStreak >= 2
+      advancesCombo && nextStreak >= 2
         ? getComboBonusPoints(points, nextStreak)
         : 0;
     return {
       count: selectedGroup.length,
       points,
       comboBonus,
-      color: ball.color,
-      special: ball.special as SpecialBallType | undefined,
+      color: anchorBall.color,
+      special: specialInGroup,
     };
-  }, [selectedGroup, selectedAnchor, game.board, isFuturistic, comboStreak]);
+  }, [
+    selectedGroup,
+    selectedAnchor,
+    game.board,
+    settings.specialBallsEnabled,
+    isFuturistic,
+    comboStreak,
+  ]);
 
   const resetComboTimer = useCallback(() => {
     if (comboExpireTimerRef.current !== null) {
@@ -606,6 +641,7 @@ export function App() {
           layout,
           variant,
           durationSecOverride ?? settings.infiniteDurationSec,
+          settings.specialBallsEnabled,
         ),
       );
       setSelectedGroup([]);
@@ -626,6 +662,7 @@ export function App() {
     [
       cancelPendingChain,
       settings.infiniteDurationSec,
+      settings.specialBallsEnabled,
       settings.soundEnabled,
       soundStyle,
       activeVariant,
@@ -715,13 +752,13 @@ export function App() {
   const commitInfiniteMove = useCallback(
     (row: number, col: number) => {
       if (game.isGameOver) return;
-      const nextStreak = comboStreak + 1;
       const result = executeInfiniteMove(
         game.board,
         row,
         col,
         game.colorCount,
-        nextStreak,
+        comboStreak + 1,
+        settings.specialBallsEnabled,
       );
       if (!result) return;
 
@@ -729,13 +766,20 @@ export function App() {
       setSelectedGroup([]);
       setSelectedAnchor(null);
 
-      const comboBonus = getComboBonusPoints(result.movePoints, nextStreak);
+      const advancesCombo =
+        result.initialGroupSize >= 3 || result.triggeredSpecials.length > 0;
+      const nextStreak = advancesCombo ? comboStreak + 1 : comboStreak;
+      const comboBonus = advancesCombo
+        ? getComboBonusPoints(result.movePoints, nextStreak)
+        : 0;
       const gained = result.movePoints + comboBonus;
       const nextScore = game.score + gained;
       const nextMaxCombo = Math.max(game.maxCombo ?? 0, nextStreak);
 
-      setComboStreak(nextStreak);
-      refreshComboDecay(nextStreak);
+      if (advancesCombo) {
+        setComboStreak(nextStreak);
+        refreshComboDecay(nextStreak);
+      }
 
       const nextTimeLeft =
         (game.timeLeftSec ?? game.durationSec ?? settings.infiniteDurationSec) +
@@ -781,7 +825,7 @@ export function App() {
         fxBalls,
         gained,
         result.groupSize,
-        nextStreak,
+        advancesCombo ? nextStreak : 0,
         0,
         false,
         {
@@ -801,7 +845,7 @@ export function App() {
           settings.soundEnabled,
           result.groupSize,
           'futuristic',
-          nextStreak,
+          Math.max(1, nextStreak),
           false,
         );
       }
@@ -811,6 +855,7 @@ export function App() {
       comboStreak,
       refreshComboDecay,
       settings.infiniteDurationSec,
+      settings.specialBallsEnabled,
       settings.soundEnabled,
       spawnVaporwaveFx,
     ],
@@ -819,12 +864,19 @@ export function App() {
   const commitStandardMove = useCallback(
     (row: number, col: number) => {
       if (isChainingRef.current) return;
-      const result = executeMove(game.board, row, col);
+      const result = executeStandardMoveWithSpecials(
+        game.board,
+        row,
+        col,
+        game.colorCount,
+        settings.specialBallsEnabled,
+        comboStreak + 1,
+      );
       if (!result) return;
 
       setHintGroup([]);
 
-      if (!isFuturistic) {
+      if (!isFuturistic && result.removed.length > 0) {
         const burstId = burstCounterRef.current++;
         setGhostBursts((prev) => [...prev, { burstId, balls: result.removed }]);
         const cleanupTimer = window.setTimeout(
@@ -838,11 +890,14 @@ export function App() {
         timersRef.current.push(cleanupTimer);
       }
 
-      let nextStreak = 0;
+      const advancesCombo =
+        isFuturistic &&
+        (result.initialGroupSize >= 3 || result.triggeredSpecials.length > 0);
+      let nextStreak = isFuturistic ? comboStreak : 0;
       let comboBonus = 0;
       let nextMaxCombo = game.maxCombo ?? 0;
 
-      if (isFuturistic) {
+      if (advancesCombo) {
         nextStreak = comboStreak + 1;
         comboBonus = getComboBonusPoints(result.movePoints, nextStreak);
         nextMaxCombo = Math.max(nextMaxCombo, nextStreak);
@@ -889,25 +944,45 @@ export function App() {
         });
       }
 
+      const fxBalls =
+        result.removed.length > 0
+          ? result.removed
+          : result.contaminated.map((p) => ({
+              col: p.col,
+              row: p.row,
+              color: result.board[p.row]?.[p.col]?.color ?? 0,
+            }));
+
       let lastEpicenter: { col: number; row: number } | undefined;
       if (isFuturistic) {
         lastEpicenter = spawnVaporwaveFx(
-          result.removed,
+          fxBalls,
           gained,
           result.groupSize,
-          nextStreak,
+          advancesCombo ? nextStreak : 0,
           0,
           result.isBoardCleared,
+          {
+            triggeredSpecials: result.triggeredSpecials,
+            contaminated: result.contaminated,
+          },
         );
       }
 
-      playRemoveSound(
-        settings.soundEnabled,
-        result.groupSize,
-        soundStyle,
-        nextStreak || 1,
-        false,
-      );
+      if (result.triggeredSpecials.length > 0) {
+        playSpecialAbilitySound(
+          settings.soundEnabled,
+          result.triggeredSpecials[0].type,
+        );
+      } else {
+        playRemoveSound(
+          settings.soundEnabled,
+          result.groupSize,
+          soundStyle,
+          nextStreak || 1,
+          false,
+        );
+      }
 
       if (result.isGameOver) {
         finalizeGameOver(
@@ -923,10 +998,13 @@ export function App() {
         return;
       }
 
-      // Vaporwave 3D Cascading Chain Reactions!
-      const initialWaves = isFuturistic
-        ? getChainWavesForGroup(result.groupSize)
-        : 0;
+      // Vaporwave 3D Cascading Chain Reactions (only for big 8+ normal clusters, capped at 2 waves, no free combo inflation)
+      const initialWaves =
+        isFuturistic &&
+        result.triggeredSpecials.length === 0 &&
+        !result.wasContaminationOnly
+          ? getChainWavesForGroup(result.initialGroupSize)
+          : 0;
       if (initialWaves > 0 && lastEpicenter) {
         isChainingRef.current = true;
         const runChainStep = (
@@ -962,8 +1040,9 @@ export function App() {
               return;
             }
 
-            const stepStreak = currStreak + 1;
-            const stepMaxCombo = Math.max(currMaxCombo, stepStreak);
+            // Do not inflate comboStreak for automatic chain steps
+            const stepStreak = currStreak;
+            const stepMaxCombo = currMaxCombo;
             const stepComboBonus = getComboBonusPoints(
               chainRes.movePoints,
               stepStreak,
@@ -973,8 +1052,9 @@ export function App() {
               chainRes.totalPointsGained + stepComboBonus + chainBonus;
             const updatedScore = currScore + stepGain;
 
-            setComboStreak(stepStreak);
-            refreshComboDecay(stepStreak);
+            if (stepStreak >= 1) {
+              refreshComboDecay(stepStreak);
+            }
             setLastDelta({
               id: deltaCounterRef.current++,
               points: stepGain,
@@ -1003,7 +1083,7 @@ export function App() {
               settings.soundEnabled,
               chainRes.groupSize,
               'futuristic',
-              stepStreak,
+              Math.max(1, stepStreak),
               true,
             );
 
@@ -1022,8 +1102,7 @@ export function App() {
               return;
             }
 
-            const bonusWave = chainRes.groupSize >= 6 ? 1 : 0;
-            const remainingWaves = wavesLeft - 1 + bonusWave;
+            const remainingWaves = wavesLeft - 1;
             if (remainingWaves > 0 && chainDepth < MAX_CHAIN_WAVES_PER_MOVE) {
               runChainStep(
                 chainRes.board,
@@ -1055,6 +1134,7 @@ export function App() {
     [
       game,
       settings.soundEnabled,
+      settings.specialBallsEnabled,
       isRetro,
       isFuturistic,
       soundStyle,
@@ -1110,46 +1190,8 @@ export function App() {
     (row: number, col: number) => {
       if (game.isGameOver || isChainingRef.current) return;
 
-      if (isInfiniteGame) {
-        const tappedBall = game.board[row]?.[col];
-        if (!tappedBall) return;
-        const preview = previewInfiniteSelection(
-          game.board,
-          row,
-          col,
-          comboStreak + 1,
-        );
-        if (preview.length === 0) {
-          if (selectedGroup.length > 0) {
-            setSelectedGroup([]);
-            setSelectedAnchor(null);
-            playCancelSound(settings.soundEnabled, soundStyle);
-          }
-          return;
-        }
-
-        if (settings.tapMode === 'one-tap') {
-          commitInfiniteMove(row, col);
-          return;
-        }
-
-        // In 2-tap mode: tapping the same special anchor OR any ball in the selected group executes!
-        const isConfirmTap = tappedBall.special
-          ? selectedAnchor?.row === row && selectedAnchor?.col === col
-          : selectedKeys.has(posKey(row, col)) && !game.board[selectedAnchor?.row ?? -1]?.[selectedAnchor?.col ?? -1]?.special;
-
-        if (isConfirmTap) {
-          commitInfiniteMove(row, col);
-        } else {
-          setSelectedGroup(preview);
-          setSelectedAnchor({ row, col });
-          setAmbientColor(palette[tappedBall.color].hex);
-          playSelectSound(settings.soundEnabled, soundStyle);
-        }
-        return;
-      }
-
-      const group = findConnectedGroup(game.board, row, col);
+      // Strict tactical rule across ALL modes: even special balls require a connected same-color cluster (>= 2)
+      const { group } = previewMoveSelection(game.board, row, col);
       if (group.length < 2) {
         if (selectedGroup.length > 0) {
           setSelectedGroup([]);
@@ -1159,13 +1201,15 @@ export function App() {
         return;
       }
 
+      const commitMove = isInfiniteGame ? commitInfiniteMove : commitStandardMove;
+
       if (settings.tapMode === 'one-tap') {
-        commitStandardMove(row, col);
+        commitMove(row, col);
         return;
       }
 
       if (selectedKeys.has(posKey(row, col))) {
-        commitStandardMove(row, col);
+        commitMove(row, col);
       } else {
         setSelectedGroup(group);
         setSelectedAnchor({ row, col });
@@ -1181,9 +1225,7 @@ export function App() {
       game.board,
       game.isGameOver,
       isInfiniteGame,
-      comboStreak,
       selectedGroup.length,
-      selectedAnchor,
       selectedKeys,
       settings.tapMode,
       settings.soundEnabled,
@@ -1292,6 +1334,7 @@ export function App() {
               nextLayout,
               nextVariant,
               next.infiniteDurationSec,
+              next.specialBallsEnabled,
             ),
           );
           setSelectedGroup([]);
@@ -1318,17 +1361,44 @@ export function App() {
               nextLayout,
               nextVariant,
               next.infiniteDurationSec,
+              next.specialBallsEnabled,
             ),
           );
           setSelectedGroup([]);
           setSelectedAnchor(null);
           setHintGroup([]);
-        } else if (
-          game.moveCount === 0 &&
-          !game.isGameOver &&
-          game.variant !== nextVariant
-        ) {
-          setGame((g) => ({ ...g, variant: nextVariant }));
+        } else {
+          const specialToggled =
+            patch.specialBallsEnabled !== undefined &&
+            patch.specialBallsEnabled !== prev.specialBallsEnabled;
+          const variantChanged =
+            game.moveCount === 0 &&
+            !game.isGameOver &&
+            game.variant !== nextVariant;
+
+          if (specialToggled || variantChanged) {
+            setGame((g) => {
+              let nextBoard = g.board;
+              if (specialToggled) {
+                nextBoard = next.specialBallsEnabled
+                  ? seedSpecialBalls(
+                      g.board,
+                      STARTER_SPECIAL_COUNT,
+                      g.variant === 'infinite',
+                    )
+                  : stripSpecialBalls(g.board);
+              }
+              return {
+                ...g,
+                board: nextBoard,
+                variant: variantChanged ? nextVariant : g.variant,
+              };
+            });
+            if (specialToggled) {
+              setSelectedGroup([]);
+              setSelectedAnchor(null);
+            }
+          }
         }
         return next;
       });
@@ -1462,6 +1532,7 @@ export function App() {
         isRetro={isRetro}
         isFuturistic={isFuturistic}
         isInfinite={isInfiniteGame}
+        specialBallsEnabled={settings.specialBallsEnabled}
         timeLeftSec={
           isInfiniteGame
             ? (game.timeLeftSec ??

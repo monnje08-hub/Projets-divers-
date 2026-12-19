@@ -33,6 +33,7 @@ interface SidebarProps {
   isRetro: boolean;
   isFuturistic: boolean;
   isInfinite: boolean;
+  specialBallsEnabled: boolean;
   timeLeftSec: number | null;
   timerRunning: boolean;
   retroColorMode: RetroColorMode;
@@ -77,6 +78,7 @@ export function Sidebar({
   isRetro,
   isFuturistic,
   isInfinite,
+  specialBallsEnabled,
   timeLeftSec,
   timerRunning,
   retroColorMode,
@@ -99,9 +101,7 @@ export function Sidebar({
   const selectionDotColor = selection
     ? isRetro && retroColorMode === 'grayscale'
       ? retroSwatches[selection.color]
-      : selection.special
-        ? SPECIAL_BALL_META[selection.special].accent
-        : palette[selection.color].hex
+      : palette[selection.color].hex
     : undefined;
 
   const comboActive = isFuturistic && comboStreak >= 2 && !isGameOver;
@@ -258,17 +258,17 @@ export function Sidebar({
                   style={{ backgroundColor: selectionDotColor }}
                 />
                 <span>
-                  {selection.special
-                    ? SPECIAL_BALL_META[selection.special].label
-                    : `${selection.count} billes · +${numberFormatter.format(
-                        selection.points + selection.comboBonus,
-                      )} ${selection.points + selection.comboBonus > 1 ? 'pts' : 'pt'}`}
+                  {selection.count} billes · +
+                  {numberFormatter.format(
+                    selection.points + selection.comboBonus,
+                  )}{' '}
+                  {selection.points + selection.comboBonus > 1 ? 'pts' : 'pt'}
                 </span>
               </div>
               <div className="status-readout-sub">
                 {selection.special
-                  ? SPECIAL_BALL_META[selection.special].shortDesc
-                  : isFuturistic && !isInfinite && selection.count >= 6
+                  ? `Pouvoir : ${SPECIAL_BALL_META[selection.special].label}`
+                  : isFuturistic && !isInfinite && selection.count >= 8
                     ? `Réaction en chaîne${selection.comboBonus > 0 ? ` · ×${comboStreak + 1}` : ' !'}`
                     : selection.comboBonus > 0
                       ? `Dont +${selection.comboBonus} combo (×${comboStreak + 1})`
@@ -299,7 +299,9 @@ export function Sidebar({
               </div>
               <div className="status-readout-sub">
                 {timerRunning
-                  ? 'Billes spéciales actives'
+                  ? specialBallsEnabled
+                    ? 'Billes spéciales actives'
+                    : 'Chute infinie · classique'
                   : '1er coup démarre le chrono'}
               </div>
             </>

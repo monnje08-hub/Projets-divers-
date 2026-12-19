@@ -32,6 +32,7 @@ export interface GameSettings {
   retroColorMode: RetroColorMode;
   retroLcdTint: RetroLcdTint;
   infiniteDurationSec: number;
+  specialBallsEnabled: boolean;
 }
 
 export type ScoreBucketKey =
@@ -102,6 +103,7 @@ export const DEFAULT_SETTINGS: GameSettings = {
   retroColorMode: 'grayscale',
   retroLcdTint: 'neutral',
   infiniteDurationSec: INFINITE_DEFAULT_DURATION_SEC,
+  specialBallsEnabled: false,
 };
 
 const KEYS = {
@@ -300,6 +302,10 @@ export function loadSettings(): GameSettings {
           ? parsed.retroLcdTint
           : DEFAULT_SETTINGS.retroLcdTint,
       infiniteDurationSec: clampInfiniteDuration(parsed.infiniteDurationSec),
+      specialBallsEnabled:
+        typeof parsed.specialBallsEnabled === 'boolean'
+          ? parsed.specialBallsEnabled
+          : parsed.theme === 'infinite',
     };
   } catch {
     return { ...DEFAULT_SETTINGS, customColors: [...DEFAULT_CUSTOM_COLORS] };

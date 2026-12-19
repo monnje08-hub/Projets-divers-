@@ -190,7 +190,8 @@ function drawCanvasGlyph(
 }
 
 /**
- * Draws the distinct glowing icon for each of the 6 Infinite Mode special power balls.
+ * Draws a crisp pure-white ability emblem directly over the normal-colored 3D sphere
+ * so the player immediately reads the ball's exact color AND its special power!
  */
 function drawSpecialIcon(
   ctx: CanvasRenderingContext2D,
@@ -199,121 +200,90 @@ function drawSpecialIcon(
   cy: number,
   r: number,
 ) {
-  const accent = SPECIAL_BALL_META[type].accent;
   ctx.save();
-
-  // Crisp glowing inner badge backdrop so symbol pops over any color
-  ctx.fillStyle = 'rgba(7, 4, 20, 0.72)';
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-  ctx.fill();
-
-  ctx.strokeStyle = accent;
-  ctx.lineWidth = Math.max(1.5, r * 0.13);
-  ctx.beginPath();
-  ctx.arc(cx, cy, r * 0.62, 0, Math.PI * 2);
-  ctx.stroke();
-
-  ctx.strokeStyle = '#ffffff';
-  ctx.fillStyle = '#ffffff';
   ctx.lineCap = 'round';
   ctx.lineJoin = 'round';
-  ctx.lineWidth = Math.max(1.5, r * 0.14);
+  ctx.shadowColor = 'rgba(8, 2, 24, 0.72)';
+  ctx.shadowBlur = Math.max(2, r * 0.16);
+  ctx.shadowOffsetY = Math.max(1, r * 0.05);
 
-  const s = r * 0.36;
+  ctx.strokeStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.fillStyle = 'rgba(255, 255, 255, 0.96)';
+  ctx.lineWidth = Math.max(1.8, r * 0.16);
+
+  const s = r * 0.44;
   if (type === 'bomb') {
-    // Plasma starburst / explosive core
+    // 8-point white starburst
     ctx.beginPath();
     for (let i = 0; i < 8; i++) {
       const a = (i * Math.PI) / 4;
-      const rad = i % 2 === 0 ? s * 1.15 : s * 0.48;
+      const rad = i % 2 === 0 ? s * 1.05 : s * 0.44;
       const px = cx + Math.cos(a) * rad;
       const py = cy + Math.sin(a) * rad;
       if (i === 0) ctx.moveTo(px, py);
       else ctx.lineTo(px, py);
     }
     ctx.closePath();
-    ctx.fillStyle = '#FF6B8B';
-    ctx.fill();
-    ctx.fillStyle = '#FFFFFF';
-    ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.36, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'laser') {
-    // 4-way cross laser arrows
-    ctx.strokeStyle = '#00F0FF';
-    ctx.lineWidth = Math.max(2, r * 0.17);
+    // 4-way cross laser
+    ctx.lineWidth = Math.max(2.1, r * 0.19);
     ctx.beginPath();
-    ctx.moveTo(cx - s * 1.1, cy);
-    ctx.lineTo(cx + s * 1.1, cy);
-    ctx.moveTo(cx, cy - s * 1.1);
-    ctx.lineTo(cx, cy + s * 1.1);
+    ctx.moveTo(cx - s, cy);
+    ctx.lineTo(cx + s, cy);
+    ctx.moveTo(cx, cy - s);
+    ctx.lineTo(cx, cy + s);
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.34, 0, Math.PI * 2);
+    ctx.arc(cx, cy, s * 0.3, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'infect') {
-    // Bio-mutation cluster (3 spreading neon orbs)
-    ctx.fillStyle = '#39FF14';
+    // Bio-mutation trio of dots
     const pts: Array<[number, number]> = [
-      [0, -s * 0.55],
-      [-s * 0.52, s * 0.42],
-      [s * 0.52, s * 0.42],
+      [0, -s * 0.56],
+      [-s * 0.54, s * 0.44],
+      [s * 0.54, s * 0.44],
     ];
     for (const [dx, dy] of pts) {
       ctx.beginPath();
-      ctx.arc(cx + dx, cy + dy, s * 0.34, 0, Math.PI * 2);
+      ctx.arc(cx + dx, cy + dy, s * 0.33, 0, Math.PI * 2);
       ctx.fill();
     }
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.22, 0, Math.PI * 2);
-    ctx.fill();
   } else if (type === 'prism') {
-    // Prismatic 4-point diamond star
+    // 4-point radiant diamond star
     ctx.beginPath();
-    ctx.moveTo(cx, cy - s * 1.15);
-    ctx.lineTo(cx + s * 0.42, cy - s * 0.42);
-    ctx.lineTo(cx + s * 1.15, cy);
-    ctx.lineTo(cx + s * 0.42, cy + s * 0.42);
-    ctx.lineTo(cx, cy + s * 1.15);
-    ctx.lineTo(cx - s * 0.42, cy + s * 0.42);
-    ctx.lineTo(cx - s * 1.15, cy);
-    ctx.lineTo(cx - s * 0.42, cy - s * 0.42);
+    ctx.moveTo(cx, cy - s * 1.08);
+    ctx.lineTo(cx + s * 0.38, cy - s * 0.38);
+    ctx.lineTo(cx + s * 1.08, cy);
+    ctx.lineTo(cx + s * 0.38, cy + s * 0.38);
+    ctx.lineTo(cx, cy + s * 1.08);
+    ctx.lineTo(cx - s * 0.38, cy + s * 0.38);
+    ctx.lineTo(cx - s * 1.08, cy);
+    ctx.lineTo(cx - s * 0.38, cy - s * 0.38);
     ctx.closePath();
-    ctx.fillStyle = '#FFE14D';
     ctx.fill();
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = Math.max(1.1, r * 0.08);
-    ctx.stroke();
   } else if (type === 'vortex') {
     // Twin spiral vortex arcs
-    ctx.strokeStyle = '#F0ABFC';
-    ctx.lineWidth = Math.max(1.8, r * 0.15);
+    ctx.lineWidth = Math.max(1.9, r * 0.16);
     ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.88, 0.2, Math.PI * 1.25);
+    ctx.arc(cx, cy, s * 0.85, 0.2, Math.PI * 1.15);
     ctx.stroke();
-    ctx.strokeStyle = '#00F0FF';
     ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.52, Math.PI + 0.2, Math.PI * 2.25);
+    ctx.arc(cx, cy, s * 0.85, Math.PI + 0.2, Math.PI * 2.15);
     ctx.stroke();
-    ctx.fillStyle = '#ffffff';
     ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.24, 0, Math.PI * 2);
+    ctx.arc(cx, cy, s * 0.26, 0, Math.PI * 2);
     ctx.fill();
   } else if (type === 'chrono') {
-    // Clock dial +5s crystal
-    ctx.strokeStyle = '#7DD3FC';
-    ctx.lineWidth = Math.max(1.5, r * 0.13);
+    // Clock dial
+    ctx.lineWidth = Math.max(1.7, r * 0.14);
     ctx.beginPath();
-    ctx.arc(cx, cy, s * 0.9, 0, Math.PI * 2);
+    ctx.arc(cx, cy, s * 0.86, 0, Math.PI * 2);
     ctx.stroke();
-    ctx.strokeStyle = '#ffffff';
     ctx.beginPath();
-    ctx.moveTo(cx, cy - s * 0.55);
+    ctx.moveTo(cx, cy - s * 0.52);
     ctx.lineTo(cx, cy);
-    ctx.lineTo(cx + s * 0.52, cy + s * 0.22);
+    ctx.lineTo(cx + s * 0.48, cy + s * 0.22);
     ctx.stroke();
   }
 
@@ -350,7 +320,7 @@ function buildBallSprite(
   ctx.fill();
   ctx.restore();
 
-  // Main 3D volumetric sphere gradient
+  // Main 3D volumetric sphere gradient (100% normal ball color!)
   const bodyGrad = ctx.createRadialGradient(
     cx - r * 0.22,
     cy - r * 0.24,
@@ -374,7 +344,7 @@ function buildBallSprite(
   ctx.translate(cx - r * 0.24, cy - r * 0.34);
   ctx.rotate(-0.35);
   const specGrad = ctx.createLinearGradient(0, -r * 0.24, 0, r * 0.22);
-  specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.88)');
+  specGrad.addColorStop(0, 'rgba(255, 255, 255, 0.84)');
   specGrad.addColorStop(1, 'rgba(255, 255, 255, 0.02)');
   ctx.fillStyle = specGrad;
   ctx.beginPath();
@@ -398,11 +368,11 @@ function buildBallSprite(
   ctx.fillStyle = rimGrad;
   ctx.fill();
 
-  // Crisp subtle specular edge
+  // Crisp subtle white ring on special balls (never clashes with normal ball color!)
   ctx.strokeStyle = special
-    ? SPECIAL_BALL_META[special].accent
+    ? 'rgba(255, 255, 255, 0.82)'
     : 'rgba(255, 255, 255, 0.22)';
-  ctx.lineWidth = special ? Math.max(1.8, pxSize * 0.055) : Math.max(1, pxSize * 0.02);
+  ctx.lineWidth = special ? Math.max(1.8, pxSize * 0.05) : Math.max(1, pxSize * 0.02);
   ctx.beginPath();
   ctx.arc(cx, cy, r - ctx.lineWidth * 0.5, 0, Math.PI * 2);
   ctx.stroke();
@@ -813,18 +783,17 @@ export const VaporwaveBoardCanvas = forwardRef<
             ctx.globalAlpha = 1;
           }
 
-          // Subtle rotating pulse aura behind special balls
+          // Subtle same-color shimmer ring around special balls
           if (ball.special) {
-            const spAccent = SPECIAL_BALL_META[ball.special].accent;
             ctx.save();
-            ctx.globalAlpha = (hasSelection ? 0.25 : 0.42) + pulse * 0.25;
-            ctx.strokeStyle = spAccent;
-            ctx.lineWidth = 2;
+            ctx.globalAlpha = (hasSelection ? 0.2 : 0.36) + pulse * 0.24;
+            ctx.strokeStyle = pal[ball.color]?.lightTop ?? '#ffffff';
+            ctx.lineWidth = 1.8;
             ctx.beginPath();
             ctx.arc(
               ball.x * cs + cs * 0.5,
               ball.y * cs + cs * 0.5,
-              cs * (0.44 + pulse * 0.045),
+              cs * (0.44 + pulse * 0.04),
               0,
               Math.PI * 2,
             );
